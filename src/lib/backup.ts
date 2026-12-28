@@ -17,7 +17,7 @@ import type {
 } from "./types";
 import { withTransaction } from "./db";
 import { recomputeExercisePRs } from "./pr";
-import { kgToLbs, metersToDisplayDistance } from "./units";
+import { isValidIsoDate, kgToLbs, metersToDisplayDistance } from "./units";
 
 function csvCell(raw: unknown): string {
   if (raw === null || raw === undefined) return "";
@@ -248,16 +248,27 @@ export function exportHealthCsv(db: DatabaseSync, weightUnit: WeightUnit): strin
   return lines.join("\n");
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
 function assertBackupPayload(raw: unknown): asserts raw is BackupPayload {
-  if (!raw || typeof raw !== "object") {
+  if (!isPlainObject(raw)) {
     throw new Error("Invalid backup payload: expected JSON object.");
   }
-  const p = raw as Record<string, unknown>;
+  const p = raw;
   if (p.schema_version !== 1) {
     throw new Error("Unsupported backup schema_version (expected 1).");
   }
-  if (!p.user_settings || typeof p.user_settings !== "object") {
-    throw new Error("Invalid backup payload: missing user_settings.");
+  if (!isPlainObject(p.user_settings)) {
+    throw new Error("Invalid backup payload: user_settings must be an object.");
+  }
+  const s = p.user_settings;
+  if (s.weight_unit !== "kg" && s.weight_unit !== "lbs") {
+    throw new Error("Invalid backup payload: user_settings.weight_unit must be 'kg' or 'lbs'.");
+  }
+  if (s.distance_unit !== "km" && s.distance_unit !== "mi") {
+    throw new Error("Invalid backup payload: user_settings.distance_unit must be 'km' or 'mi'.");
   }
   const arrayKeys = [
     "exercise_templates",
@@ -270,10 +281,24 @@ function assertBackupPayload(raw: unknown): asserts raw is BackupPayload {
     "sleep_logs",
     "daily_health_logs",
     "coach_messages",
-  ];
+  ] as const;
   for (const key of arrayKeys) {
-    if (!Array.isArray(p[key])) {
+    const arr = p[key];
+    if (!Array.isArray(arr)) {
       throw new Error(`Invalid backup payload: '${key}' must be an array.`);
+    }
+    for (const item of arr) {
+      if (!isPlainObject(item) || typeof item.id !== "string" || !item.id.trim()) {
+        throw new Error(`Invalid backup payload: every item in '${key}' must be an object with string id.`);
+      }
+    }
+  }
+  for (const h of p.daily_health_logs as Array<Record<string, unknown>>) {
+    if (typeof h.date !== "string" || !isValidIsoDate(h.date)) {
+      throw new Error("Invalid backup payload: daily_health_logs entry has invalid date.");
+    }
+    if (typeof h.updated_at !== "string" || !Number.isFinite(Date.parse(h.updated_at))) {
+      throw new Error("Invalid backup payload: daily_health_logs entry must include a valid updated_at timestamp.");
     }
   }
 }
@@ -451,6 +476,7 @@ export function importJsonBackup(
       );
     }
 
+    const existingWeStmt = db.prepare("SELECT exercise_id FROM workout_exercises WHERE id = ?");
     const upsertWorkoutEx = db.prepare(
       `INSERT INTO workout_exercises (id, workout_id, exercise_id, sort_order, notes)
        VALUES (?, ?, ?, ?, ?)
@@ -461,6 +487,8 @@ export function importJsonBackup(
          notes = excluded.notes`
     );
     for (const we of payload.workout_exercises) {
+      const prevWe = existingWeStmt.get(we.id) as { exercise_id: string } | undefined;
+      if (prevWe?.exercise_id) affectedExerciseIds.add(prevWe.exercise_id);
       affectedExerciseIds.add(we.exercise_id);
       upsertWorkoutEx.run(we.id, we.workout_id, we.exercise_id, we.sort_order ?? 0, we.notes ?? "");
     }
@@ -530,44 +558,63 @@ export function importJsonBackup(
       );
     }
 
-    const upsertHealth = db.prepare(
+    const findHealthByDate = db.prepare("SELECT id, updated_at FROM daily_health_logs WHERE date = ?");
+    const findHealthById = db.prepare("SELECT id, date FROM daily_health_logs WHERE id = ?");
+    const insertHealth = db.prepare(
       `INSERT INTO daily_health_logs (
          id, date, weight_kg, resting_hr, hrv_ms, spo2_pct, breathing_rate,
          steps, water_ml, calories, protein_g, cardio_load, energy_score, notes, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(date) DO UPDATE SET
-         weight_kg = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.weight_kg ELSE daily_health_logs.weight_kg END,
-         resting_hr = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.resting_hr ELSE daily_health_logs.resting_hr END,
-         hrv_ms = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.hrv_ms ELSE daily_health_logs.hrv_ms END,
-         spo2_pct = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.spo2_pct ELSE daily_health_logs.spo2_pct END,
-         breathing_rate = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.breathing_rate ELSE daily_health_logs.breathing_rate END,
-         steps = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.steps ELSE daily_health_logs.steps END,
-         water_ml = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.water_ml ELSE daily_health_logs.water_ml END,
-         calories = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.calories ELSE daily_health_logs.calories END,
-         protein_g = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.protein_g ELSE daily_health_logs.protein_g END,
-         cardio_load = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.cardio_load ELSE daily_health_logs.cardio_load END,
-         energy_score = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.energy_score ELSE daily_health_logs.energy_score END,
-         notes = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.notes ELSE daily_health_logs.notes END,
-         updated_at = CASE WHEN excluded.updated_at >= daily_health_logs.updated_at THEN excluded.updated_at ELSE daily_health_logs.updated_at END`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const updateHealthByDate = db.prepare(
+      `UPDATE daily_health_logs SET
+         weight_kg = ?, resting_hr = ?, hrv_ms = ?, spo2_pct = ?, breathing_rate = ?,
+         steps = ?, water_ml = ?, calories = ?, protein_g = ?, cardio_load = ?, energy_score = ?,
+         notes = ?, updated_at = ?
+       WHERE date = ?`
     );
     for (const h of payload.daily_health_logs) {
-      upsertHealth.run(
-        h.id,
-        h.date,
-        h.weight_kg ?? null,
-        h.resting_hr ?? null,
-        h.hrv_ms ?? null,
-        h.spo2_pct ?? null,
-        h.breathing_rate ?? null,
-        h.steps ?? null,
-        h.water_ml ?? null,
-        h.calories ?? null,
-        h.protein_g ?? null,
-        h.cardio_load ?? null,
-        h.energy_score ?? null,
-        h.notes ?? "",
-        h.updated_at ?? new Date().toISOString()
-      );
+      const existingByDate = findHealthByDate.get(h.date) as { id: string; updated_at: string } | undefined;
+      if (existingByDate) {
+        if (Date.parse(h.updated_at) >= Date.parse(existingByDate.updated_at)) {
+          updateHealthByDate.run(
+            h.weight_kg ?? null,
+            h.resting_hr ?? null,
+            h.hrv_ms ?? null,
+            h.spo2_pct ?? null,
+            h.breathing_rate ?? null,
+            h.steps ?? null,
+            h.water_ml ?? null,
+            h.calories ?? null,
+            h.protein_g ?? null,
+            h.cardio_load ?? null,
+            h.energy_score ?? null,
+            h.notes ?? "",
+            h.updated_at,
+            h.date
+          );
+        }
+      } else {
+        const collisionById = findHealthById.get(h.id) as { id: string; date: string } | undefined;
+        const safeId = collisionById ? crypto.randomUUID() : h.id;
+        insertHealth.run(
+          safeId,
+          h.date,
+          h.weight_kg ?? null,
+          h.resting_hr ?? null,
+          h.hrv_ms ?? null,
+          h.spo2_pct ?? null,
+          h.breathing_rate ?? null,
+          h.steps ?? null,
+          h.water_ml ?? null,
+          h.calories ?? null,
+          h.protein_g ?? null,
+          h.cardio_load ?? null,
+          h.energy_score ?? null,
+          h.notes ?? "",
+          h.updated_at
+        );
+      }
     }
 
     const upsertCoach = db.prepare(
@@ -578,11 +625,11 @@ export function importJsonBackup(
     for (const cm of payload.coach_messages) {
       upsertCoach.run(cm.id, cm.role, cm.content, cm.mode, cm.created_at);
     }
-  });
 
-  if (affectedExerciseIds.size > 0) {
-    recomputeExercisePRs(db, Array.from(affectedExerciseIds));
-  }
+    if (affectedExerciseIds.size > 0) {
+      recomputeExercisePRs(db, Array.from(affectedExerciseIds));
+    }
+  });
 
   return {
     importedCounts: {

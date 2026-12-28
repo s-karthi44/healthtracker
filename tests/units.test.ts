@@ -9,6 +9,7 @@ import {
   computeSleepDurationMinutes,
   computeSleepScore,
   computeReadinessScore,
+  toLocalIsoDate,
 } from "@/lib/units";
 
 describe("unit conversions", () => {
@@ -83,9 +84,23 @@ describe("strength calculations", () => {
 });
 
 describe("sleep and readiness engines", () => {
-  it("computes cross-midnight sleep duration correctly", () => {
+  it("computes cross-midnight sleep duration and rejects malformed HH:MM strings", () => {
     expect(computeSleepDurationMinutes("23:30", "06:45")).toBe(435);
     expect(computeSleepDurationMinutes("00:15", "07:15")).toBe(420);
+    expect(() => computeSleepDurationMinutes("23:", "07:00")).toThrow();
+    expect(() => computeSleepDurationMinutes("23:30:00", "07:00")).toThrow();
+  });
+
+  it("handles NaN or partial sleep stages without NaN and formats local ISO dates", () => {
+    const scoreWithNaN = computeSleepScore({
+      durationMinutes: 480,
+      targetHours: 8,
+      remMinutes: Number.NaN,
+      deepMinutes: 80,
+      awakeMinutes: Number.NaN,
+    });
+    expect(Number.isFinite(scoreWithNaN)).toBe(true);
+    expect(toLocalIsoDate(new Date(2026, 11, 29, 0, 5, 0))).toBe("2026-12-29");
   });
 
   it("handles missing or partial sleep stages without NaN and clamps 0..100", () => {

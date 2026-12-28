@@ -15,11 +15,18 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  let body: { message?: string };
   try {
-    const body = (await req.json()) as { message?: string };
-    if (!body.message?.trim()) {
-      return NextResponse.json({ error: "message is required." }, { status: 400 });
-    }
+    body = (await req.json()) as { message?: string };
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  if (!body?.message?.trim()) {
+    return NextResponse.json({ error: "message is required." }, { status: 400 });
+  }
+
+  try {
     const result = await addCoachInteraction(body.message);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

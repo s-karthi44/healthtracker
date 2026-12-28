@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { resetDbForTests } from "@/lib/db";
+import { todayIsoDate } from "@/lib/units";
 
 import { GET as getDashboard } from "@/app/api/dashboard/route";
 import { GET as getExercises, POST as createExercise } from "@/app/api/exercises/route";
@@ -196,10 +197,11 @@ describe("REST API integration", () => {
     const allWorkouts = await (await getWorkouts()).json();
     expect(allWorkouts.workouts.length).toBe(1);
 
+    const today = todayIsoDate();
     // Sleep & Health
     const sleepRes = await createSleep(
       jsonReq("http://localhost/api/sleep", "POST", {
-        date: "2026-12-28",
+        date: today,
         bedtime: "23:15",
         wake_time: "07:00",
         rem_minutes: 90,
@@ -210,12 +212,12 @@ describe("REST API integration", () => {
     const sleepData = await sleepRes.json();
     expect(sleepData.sleep.duration_minutes).toBe(465);
 
-    const sleepList = await (await getSleep()).json();
+    const sleepList = await (await getSleep(new Request("http://localhost/api/sleep"))).json();
     expect(sleepList.logs.length).toBe(1);
 
     const healthRes = await upsertHealth(
       jsonReq("http://localhost/api/health", "PUT", {
-        date: "2026-12-28",
+        date: today,
         weight_kg: 74.5,
         resting_hr: 55,
         hrv_ms: 66,
@@ -264,7 +266,38 @@ describe("REST API integration", () => {
       jsonReq("http://localhost/api/import", "POST", { mode: "restore", payload: jsonExport })
     );
     expect(restoreRes.status).toBe(200);
-    const restoredSleep = await (await getSleep()).json();
+    const restoredSleep = await (await getSleep(new Request("http://localhost/api/sleep"))).json();
     expect(restoredSleep.logs.length).toBe(1);
+
+    // Reject unknown/missing import mode with 400 (never silently wipe DB)
+    const badModeRes = await importData(
+      jsonReq("http://localhost/api/import", "POST", { mode: "merg", payload: jsonExport })
+    );
+    expect(badModeRes.status).toBe(400);
+
+    // Validation boundaries return 400
+    const badDateHealth = await upsertHealth(
+      jsonReq("http://localhost/api/health", "PUT", { date: "2026-02-31", steps: 1000 })
+    );
+    expect(badDateHealth.status).toBe(400);
+
+    const badSpo2Health = await upsertHealth(
+      jsonReq("http://localhost/api/health", "PUT", { date: today, spo2_pct: 150 })
+    );
+    expect(badSpo2Health.status).toBe(400);
+
+    const badSleep = await createSleep(
+      jsonReq("http://localhost/api/sleep", "POST", { date: today, bedtime: "23:", wake_time: "07:00" })
+    );
+    expect(badSleep.status).toBe(400);
+
+    const badCoach = await postCoach(
+      new Request("http://localhost/api/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not-json",
+      })
+    );
+    expect(badCoach.status).toBe(400);
   });
 });

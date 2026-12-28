@@ -5,6 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { getDb, resetDbForTests } from "@/lib/db";
 import { buildCoachContext, generateProactiveInsights, replyAsCoach } from "@/lib/coach";
+import { todayIsoDate } from "@/lib/units";
 
 let tempDir: string;
 let dbPath: string;
@@ -31,7 +32,7 @@ afterEach(() => {
 describe("grounded local health coach", () => {
   it("flags low sleep in proactive insights and cites real SQLite numbers in local reply", async () => {
     const db = getDb();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoDate();
 
     db.prepare(
       `INSERT INTO sleep_logs (id, date, bedtime, wake_time, duration_minutes, rem_minutes, deep_minutes, light_minutes, awake_minutes, score, notes, created_at)

@@ -20,6 +20,7 @@ import { ProgressRing } from "./SvgCharts";
 export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
   const [data, setData] = useState<DashboardSummary>(initialData);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [quickModalOpen, setQuickModalOpen] = useState(false);
   const [weightInput, setWeightInput] = useState("");
   const [stepsInput, setStepsInput] = useState("");
@@ -38,12 +39,18 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
 
   const addWater = async (ml: number) => {
     setBusy(true);
+    setErrorMsg("");
     try {
-      await fetch("/api/health", {
+      const res = await fetch("/api/health", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date: data.todayDate, add_water_ml: ml }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorMsg(errData.error ?? "Failed to log hydration");
+        return;
+      }
       await refresh();
     } finally {
       setBusy(false);
@@ -53,6 +60,7 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
   const saveQuickVitals = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    setErrorMsg("");
     try {
       const payload: Record<string, unknown> = { date: data.todayDate };
       if (weightInput.trim()) {
@@ -62,11 +70,16 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
       if (stepsInput.trim()) payload.steps = Math.round(Number(stepsInput));
       if (rhrInput.trim()) payload.resting_hr = Math.round(Number(rhrInput));
 
-      await fetch("/api/health", {
+      const res = await fetch("/api/health", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorMsg(errData.error ?? "Failed to save vitals");
+        return;
+      }
       setQuickModalOpen(false);
       setWeightInput("");
       setStepsInput("");
@@ -123,6 +136,12 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
           </Link>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 p-3 text-xs text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Readiness Banner */}
       <div className="rounded-2xl bg-gradient-to-br from-[#111827] to-[#132033] border border-slate-800/90 p-5">

@@ -30,7 +30,9 @@ export function displayDistanceToMeters(val: number, unit: DistanceUnit): number
 }
 
 export function formatDurationSeconds(totalSeconds: number | null | undefined): string {
-  if (totalSeconds === null || totalSeconds === undefined || totalSeconds < 0) return "0:00";
+  if (totalSeconds === null || totalSeconds === undefined || totalSeconds < 0 || !Number.isFinite(totalSeconds)) {
+    return "0:00";
+  }
   const secs = Math.floor(totalSeconds);
   const h = Math.floor(secs / 3600);
   const m = Math.floor((secs % 3600) / 60);
@@ -64,19 +66,17 @@ export function computeSetVolumeKg(
 
   const weight = set.weight_kg ?? 0;
   const reps = set.reps ?? 0;
-  if (weight <= 0 || reps <= 0) return 0;
+  if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) return 0;
   return Math.round(weight * reps * 100) / 100;
 }
 
 export function computeSleepDurationMinutes(bedtimeHHMM: string, wakeTimeHHMM: string): number {
   const parse = (hhmm: string): number => {
-    const [hStr, mStr] = hhmm.split(":");
-    const h = Number(hStr);
-    const m = Number(mStr);
-    if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+    if (!match) {
       throw new Error(`Invalid HH:MM time: ${hhmm}`);
     }
-    return h * 60 + m;
+    return Number(match[1]) * 60 + Number(match[2]);
   };
   const bed = parse(bedtimeHHMM);
   const wake = parse(wakeTimeHHMM);
@@ -88,7 +88,12 @@ export function computeSleepDurationMinutes(bedtimeHHMM: string, wakeTimeHHMM: s
 }
 
 function clamp(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
   return Math.max(min, Math.min(max, n));
+}
+
+function finiteOrNull(val: number | null | undefined): number | null {
+  return typeof val === "number" && Number.isFinite(val) ? val : null;
 }
 
 export function computeSleepScore(input: {
@@ -98,20 +103,19 @@ export function computeSleepScore(input: {
   deepMinutes?: number | null;
   awakeMinutes?: number | null;
 }): number {
-  const targetMin = Math.max(60, (input.targetHours || 8) * 60);
-  const dur = Math.max(0, input.durationMinutes || 0);
+  const targetHours = Number.isFinite(input.targetHours) && input.targetHours > 0 ? input.targetHours : 8;
+  const targetMin = Math.max(60, targetHours * 60);
+  const dur = Number.isFinite(input.durationMinutes) ? Math.max(0, input.durationMinutes) : 0;
   const durationRatio = clamp(dur / targetMin, 0, 1.1);
-  // Up to 70 pts from meeting sleep duration goal (capped cleanly at 1.0 ratio)
   const durationPoints = Math.min(1, durationRatio) * 70;
 
-  const rem = input.remMinutes ?? null;
-  const deep = input.deepMinutes ?? null;
-  const awake = input.awakeMinutes ?? null;
+  const rem = finiteOrNull(input.remMinutes);
+  const deep = finiteOrNull(input.deepMinutes);
+  const awake = finiteOrNull(input.awakeMinutes);
 
   let restorativePoints = 20;
   if ((rem !== null && rem > 0) || (deep !== null && deep > 0)) {
-    const totalRestorative = (rem ?? 0) + (deep ?? 0);
-    // Ideal restorative (REM + Deep) is ~40% of total sleep
+    const totalRestorative = Math.max(0, rem ?? 0) + Math.max(0, deep ?? 0);
     const restorativeRatio = dur > 0 ? clamp(totalRestorative / (dur * 0.4), 0, 1) : 0;
     restorativePoints = restorativeRatio * 20;
   }
@@ -138,12 +142,12 @@ export function computeReadinessScore(input: {
   let score = 75;
   const factors: string[] = [];
 
-  if (input.latestSleepScore !== null && input.latestSleepScore !== undefined) {
+  if (input.latestSleepScore !== null && input.latestSleepScore !== undefined && Number.isFinite(input.latestSleepScore)) {
     const delta = (input.latestSleepScore - 75) * 0.45;
     score += delta;
     if (input.latestSleepScore >= 85) factors.push(`Strong last sleep (${input.latestSleepScore}/100)`);
     else if (input.latestSleepScore < 65) factors.push(`Low sleep score (${input.latestSleepScore}/100)`);
-  } else if (input.avgSleepMinutes3d !== null && input.avgSleepMinutes3d !== undefined) {
+  } else if (input.avgSleepMinutes3d !== null && input.avgSleepMinutes3d !== undefined && Number.isFinite(input.avgSleepMinutes3d)) {
     const ratio = input.avgSleepMinutes3d / Math.max(60, input.targetSleepHours * 60);
     score += (clamp(ratio, 0.5, 1.1) - 0.85) * 40;
   } else {
@@ -193,10 +197,31 @@ export function computeReadinessScore(input: {
   return { score: finalScore, label, factors };
 }
 
-export function todayIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+export function toLocalIsoDate(input: Date | string = new Date()): string {
+  const d = typeof input === "string" ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`Invalid date value: ${String(input)}`);
+  }
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function todayIsoDate(): string {
+  return toLocalIsoDate(new Date());
+}
+
+export function isValidIsoDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
 }

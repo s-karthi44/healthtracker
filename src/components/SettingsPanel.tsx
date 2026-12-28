@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, Save, ShieldCheck, Upload } from "lucide-react";
 import type { DistanceUnit, UserSettings, WeightUnit } from "@/lib/types";
 
@@ -11,9 +12,11 @@ export function SettingsPanel({
   initialSettings: UserSettings;
   geminiConfigured: boolean;
 }) {
+  const router = useRouter();
   const [settings, setSettings] = useState<UserSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
+  const [saveError, setSaveError] = useState("");
 
   const [importMode, setImportMode] = useState<"restore" | "merge">("restore");
   const [preserveSettings, setPreserveSettings] = useState(false);
@@ -24,16 +27,20 @@ export function SettingsPanel({
     e.preventDefault();
     setSaving(true);
     setSaveMsg("");
+    setSaveError("");
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setSettings(data.settings);
         setSaveMsg("Settings updated");
+        router.refresh();
+      } else {
+        setSaveError(data.error ?? "Failed to save preferences");
       }
     } finally {
       setSaving(false);
@@ -63,6 +70,12 @@ export function SettingsPanel({
         setImportError(data.error ?? "Import failed");
         return;
       }
+      const settingsRes = await fetch("/api/settings", { cache: "no-store" });
+      if (settingsRes.ok) {
+        const sData = await settingsRes.json();
+        if (sData.settings) setSettings(sData.settings);
+      }
+      router.refresh();
       setImportStatus(
         `Import (${data.mode}) succeeded: ${data.importedCounts.workouts} workouts, ${data.importedCounts.routines} routines, ${data.importedCounts.sleep_logs} sleep logs.`
       );
@@ -85,6 +98,7 @@ export function SettingsPanel({
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-white">Units &amp; Daily Goals</h2>
           {saveMsg && <span className="text-xs text-emerald-400">{saveMsg}</span>}
+          {saveError && <span className="text-xs text-rose-400">{saveError}</span>}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">

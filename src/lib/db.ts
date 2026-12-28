@@ -197,18 +197,37 @@ export function resetDbForTests(dbPath?: string): void {
   }
 }
 
+const txDepthMap = new WeakMap<DatabaseSync, number>();
+
 export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+  const depth = txDepthMap.get(db) ?? 0;
+  const spName = `sp_${depth}`;
+  if (depth === 0) {
+    db.exec("BEGIN IMMEDIATE");
+  } else {
+    db.exec(`SAVEPOINT ${spName}`);
+  }
+  txDepthMap.set(db, depth + 1);
   try {
     const result = fn();
-    db.exec("COMMIT");
+    if (depth === 0) {
+      db.exec("COMMIT");
+    } else {
+      db.exec(`RELEASE SAVEPOINT ${spName}`);
+    }
     return result;
   } catch (err) {
     try {
-      db.exec("ROLLBACK");
+      if (depth === 0) {
+        db.exec("ROLLBACK");
+      } else {
+        db.exec(`ROLLBACK TO SAVEPOINT ${spName}; RELEASE SAVEPOINT ${spName};`);
+      }
     } catch {
       // ignore rollback error
     }
     throw err;
+  } finally {
+    txDepthMap.set(db, depth);
   }
 }

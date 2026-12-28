@@ -22,14 +22,20 @@ export function WorkoutDetailView({
 }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const handleDelete = async () => {
+    if (!window.confirm(`Delete "${workout.title}"? Affected exercise PRs will be recalculated.`)) return;
     setDeleting(true);
+    setErrorMsg("");
     try {
       const res = await fetch(`/api/workouts/${workout.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/workout");
         router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(data.error ?? "Failed to delete workout");
       }
     } finally {
       setDeleting(false);
@@ -64,6 +70,12 @@ export function WorkoutDetailView({
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 p-3 text-xs text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

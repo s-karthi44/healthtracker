@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ExerciseType, SetType } from "./types";
-import { computeEpley1RM, computeSetVolumeKg } from "./units";
+import { computeEpley1RM, computeSetVolumeKg, toLocalIsoDate } from "./units";
 import { withTransaction } from "./db";
 
 interface CandidateSetRow {
@@ -25,16 +25,17 @@ function rankScore(row: CandidateSetRow): number {
       return e1rm * 10000 + w * 100 + r;
     }
     case "bodyweight_reps": {
-      const added = row.weight_kg ?? 0;
-      const r = row.reps ?? 0;
-      return added * 10000 + r;
+      const added = Math.max(0, row.weight_kg ?? 0);
+      const r = Math.max(0, row.reps ?? 0);
+      // 70 kg baseline ensures bodyweight-only volume/reps (e.g. 0kg x 50) outranks 1kg x 1
+      return (70 + added) * r;
     }
     case "duration":
       return row.duration_seconds ?? 0;
     case "distance_duration": {
       const dist = row.distance_meters ?? 0;
-      const dur = row.duration_seconds ?? 999999;
-      return dist * 100000 - dur;
+      const dur = Math.min(row.duration_seconds ?? 999_999, 999_999);
+      return dist * 1_000_000_000 - dur;
     }
   }
 }
@@ -326,7 +327,7 @@ export function getExerciseStatsAndHistory(db: DatabaseSync, exerciseId: string)
     }
 
     return {
-      date: w.started_at.slice(0, 10),
+      date: toLocalIsoDate(w.started_at),
       maxWeightKg: sessionMaxWeightKg,
       est1RmKg: sessionEst1RmKg,
       volumeKg: Math.round(sessionVolumeKg * 100) / 100,

@@ -2,6 +2,33 @@ import { NextResponse } from "next/server";
 import { createExercise, listExercises } from "@/lib/repositories";
 import type { Equipment, ExerciseType, MuscleGroup } from "@/lib/types";
 
+const ALLOWED_MUSCLES: MuscleGroup[] = [
+  "Chest",
+  "Back",
+  "Legs",
+  "Shoulders",
+  "Arms",
+  "Core",
+  "Full Body",
+  "Cardio",
+];
+const ALLOWED_EQUIPMENTS: Equipment[] = [
+  "Barbell",
+  "Dumbbell",
+  "Machine",
+  "Cable",
+  "Bodyweight",
+  "Kettlebell",
+  "Cardio",
+  "Other",
+];
+const ALLOWED_TYPES: ExerciseType[] = [
+  "weight_reps",
+  "bodyweight_reps",
+  "duration",
+  "distance_duration",
+];
+
 export async function GET(req: Request) {
   const searchParams = new URL(req.url).searchParams;
   const exercises = listExercises({
@@ -26,11 +53,24 @@ export async function POST(req: Request) {
     if (!body.name?.trim()) {
       return NextResponse.json({ error: "Exercise name is required." }, { status: 400 });
     }
+    const mg = body.muscle_group ?? "Full Body";
+    const eq = body.equipment ?? "Other";
+    const et = body.exercise_type ?? "weight_reps";
+    if (!ALLOWED_MUSCLES.includes(mg)) {
+      return NextResponse.json({ error: "Invalid muscle_group." }, { status: 400 });
+    }
+    if (!ALLOWED_EQUIPMENTS.includes(eq)) {
+      return NextResponse.json({ error: "Invalid equipment." }, { status: 400 });
+    }
+    if (!ALLOWED_TYPES.includes(et)) {
+      return NextResponse.json({ error: "Invalid exercise_type." }, { status: 400 });
+    }
+
     const exercise = createExercise({
       name: body.name,
-      muscle_group: body.muscle_group ?? "Full Body",
-      equipment: body.equipment ?? "Other",
-      exercise_type: body.exercise_type ?? "weight_reps",
+      muscle_group: mg,
+      equipment: eq,
+      exercise_type: et,
       instructions: body.instructions,
       notes: body.notes,
     });

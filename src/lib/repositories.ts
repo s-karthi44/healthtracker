@@ -6,6 +6,7 @@ import {
   computeSetVolumeKg,
   computeSleepDurationMinutes,
   computeSleepScore,
+  isValidIsoDate,
   todayIsoDate,
 } from "./units";
 import type {
@@ -32,36 +33,63 @@ export function getSettings(): UserSettings {
   return db.prepare("SELECT * FROM user_settings WHERE id = 1").get() as unknown as UserSettings;
 }
 
+function assertFinitePositive(val: unknown, field: string): number {
+  if (typeof val !== "number" || !Number.isFinite(val) || val <= 0) {
+    throw new Error(`${field} must be a positive finite number.`);
+  }
+  return val;
+}
+
+function assertOptionalFiniteRange(
+  val: unknown,
+  field: string,
+  min: number,
+  max: number
+): number | null | undefined {
+  if (val === undefined || val === null) return val;
+  if (typeof val !== "number" || !Number.isFinite(val) || val < min || val > max) {
+    throw new Error(`${field} must be between ${min} and ${max}.`);
+  }
+  return val;
+}
+
 export function updateSettings(patch: Partial<UserSettings>): UserSettings {
   const db = getDb();
   const current = getSettings();
+  if (patch.weight_unit !== undefined && patch.weight_unit !== "kg" && patch.weight_unit !== "lbs") {
+    throw new Error("weight_unit must be 'kg' or 'lbs'.");
+  }
+  if (patch.distance_unit !== undefined && patch.distance_unit !== "km" && patch.distance_unit !== "mi") {
+    throw new Error("distance_unit must be 'km' or 'mi'.");
+  }
+
   const updated: UserSettings = {
     ...current,
-    weight_unit: patch.weight_unit === "lbs" ? "lbs" : patch.weight_unit === "kg" ? "kg" : current.weight_unit,
-    distance_unit: patch.distance_unit === "mi" ? "mi" : patch.distance_unit === "km" ? "km" : current.distance_unit,
+    weight_unit: patch.weight_unit ?? current.weight_unit,
+    distance_unit: patch.distance_unit ?? current.distance_unit,
     daily_step_goal:
-      typeof patch.daily_step_goal === "number" && patch.daily_step_goal > 0
-        ? Math.round(patch.daily_step_goal)
+      patch.daily_step_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.daily_step_goal, "daily_step_goal"))
         : current.daily_step_goal,
     daily_water_ml_goal:
-      typeof patch.daily_water_ml_goal === "number" && patch.daily_water_ml_goal > 0
-        ? Math.round(patch.daily_water_ml_goal)
+      patch.daily_water_ml_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.daily_water_ml_goal, "daily_water_ml_goal"))
         : current.daily_water_ml_goal,
     sleep_hours_goal:
-      typeof patch.sleep_hours_goal === "number" && patch.sleep_hours_goal > 0
-        ? Math.round(patch.sleep_hours_goal * 10) / 10
+      patch.sleep_hours_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.sleep_hours_goal, "sleep_hours_goal") * 10) / 10
         : current.sleep_hours_goal,
     weekly_workout_goal:
-      typeof patch.weekly_workout_goal === "number" && patch.weekly_workout_goal > 0
-        ? Math.round(patch.weekly_workout_goal)
+      patch.weekly_workout_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.weekly_workout_goal, "weekly_workout_goal"))
         : current.weekly_workout_goal,
     daily_calorie_goal:
-      typeof patch.daily_calorie_goal === "number" && patch.daily_calorie_goal > 0
-        ? Math.round(patch.daily_calorie_goal)
+      patch.daily_calorie_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.daily_calorie_goal, "daily_calorie_goal"))
         : current.daily_calorie_goal,
     daily_protein_goal:
-      typeof patch.daily_protein_goal === "number" && patch.daily_protein_goal > 0
-        ? Math.round(patch.daily_protein_goal)
+      patch.daily_protein_goal !== undefined
+        ? Math.round(assertFinitePositive(patch.daily_protein_goal, "daily_protein_goal"))
         : current.daily_protein_goal,
     updated_at: new Date().toISOString(),
   };
@@ -473,12 +501,12 @@ export function createWorkout(input: CreateWorkoutInput): Workout {
   const db = getDb();
   const workoutId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const startMs = Date.parse(input.started_at);
-  const endMs = Date.parse(input.ended_at);
-  const durationSeconds =
-    Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
-      ? Math.round((endMs - startMs) / 1000)
-      : 0;
+  const startedMs = Date.parse(input.started_at);
+  const endedMs = Date.parse(input.ended_at);
+  if (!Number.isFinite(startedMs) || !Number.isFinite(endedMs)) {
+    throw new Error("started_at and ended_at must be valid ISO timestamps.");
+  }
+  const durationSeconds = endedMs >= startedMs ? Math.round((endedMs - startedMs) / 1000) : 0;
 
   const exTypeStmt = db.prepare("SELECT exercise_type FROM exercise_templates WHERE id = ?");
   const touchedExerciseIds: string[] = [];
@@ -505,8 +533,11 @@ export function createWorkout(input: CreateWorkoutInput): Workout {
       exInput.sets.forEach((s, setIdx) => {
         const setType: SetType = s.set_type ?? "normal";
         const completed = s.is_completed === false || s.is_completed === 0 ? 0 : 1;
-        const weightKg = s.weight_kg ?? null;
-        const reps = s.reps ?? null;
+        const weightKg = assertOptionalFiniteRange(s.weight_kg, "weight_kg", 0, 2000) ?? null;
+        const reps = assertOptionalFiniteRange(s.reps, "reps", 0, 10000) ?? null;
+        const durationSec = assertOptionalFiniteRange(s.duration_seconds, "duration_seconds", 0, 86400) ?? null;
+        const distMeters = assertOptionalFiniteRange(s.distance_meters, "distance_meters", 0, 500000) ?? null;
+        const rpe = assertOptionalFiniteRange(s.rpe, "rpe", 1, 10) ?? null;
 
         totalVolumeKg += computeSetVolumeKg(exRow.exercise_type, {
           set_type: setType,
@@ -521,10 +552,10 @@ export function createWorkout(input: CreateWorkoutInput): Workout {
           set_order: setIdx + 1,
           set_type: setType,
           weight_kg: weightKg,
-          reps,
-          duration_seconds: s.duration_seconds ?? null,
-          distance_meters: s.distance_meters ?? null,
-          rpe: s.rpe ?? null,
+          reps: reps !== null ? Math.round(reps) : null,
+          duration_seconds: durationSec !== null ? Math.round(durationSec) : null,
+          distance_meters: distMeters,
+          rpe,
           is_completed: completed,
           is_pr: 0,
         });
@@ -572,26 +603,31 @@ export function createWorkout(input: CreateWorkoutInput): Workout {
         ws.is_completed
       );
     }
+
+    recomputeExercisePRs(db, touchedExerciseIds);
   });
 
-  recomputeExercisePRs(db, touchedExerciseIds);
   return getWorkoutById(workoutId)!;
 }
 
 export function deleteWorkout(id: string): boolean {
   const db = getDb();
-  const exercises = db
-    .prepare("SELECT DISTINCT exercise_id FROM workout_exercises WHERE workout_id = ?")
-    .all(id) as Array<{ exercise_id: string }>;
-  const exerciseIds = exercises.map((e) => e.exercise_id);
+  let deleted = false;
+  withTransaction(db, () => {
+    const exercises = db
+      .prepare("SELECT DISTINCT exercise_id FROM workout_exercises WHERE workout_id = ?")
+      .all(id) as Array<{ exercise_id: string }>;
+    const exerciseIds = exercises.map((e) => e.exercise_id);
 
-  const res = db.prepare("DELETE FROM workouts WHERE id = ?").run(id);
-  if (Number(res.changes) === 0) return false;
+    const res = db.prepare("DELETE FROM workouts WHERE id = ?").run(id);
+    if (Number(res.changes) === 0) return;
 
-  if (exerciseIds.length > 0) {
-    recomputeExercisePRs(db, exerciseIds);
-  }
-  return true;
+    deleted = true;
+    if (exerciseIds.length > 0) {
+      recomputeExercisePRs(db, exerciseIds);
+    }
+  });
+  return deleted;
 }
 
 export function listSleepLogs(days = 30): SleepLog[] {
@@ -613,6 +649,20 @@ export function createSleepLog(input: {
   score?: number;
   notes?: string;
 }): SleepLog {
+  if (!isValidIsoDate(input.date)) {
+    throw new Error("Valid YYYY-MM-DD calendar date is required.");
+  }
+  const rem = assertOptionalFiniteRange(input.rem_minutes, "rem_minutes", 0, 1440) ?? null;
+  const deep = assertOptionalFiniteRange(input.deep_minutes, "deep_minutes", 0, 1440) ?? null;
+  const light = assertOptionalFiniteRange(input.light_minutes, "light_minutes", 0, 1440) ?? null;
+  const awake = assertOptionalFiniteRange(input.awake_minutes, "awake_minutes", 0, 1440) ?? null;
+  if (input.duration_minutes !== undefined) {
+    assertOptionalFiniteRange(input.duration_minutes, "duration_minutes", 1, 1440);
+  }
+  if (input.score !== undefined) {
+    assertOptionalFiniteRange(input.score, "score", 0, 100);
+  }
+
   const db = getDb();
   const settings = getSettings();
   const duration_minutes =
@@ -626,9 +676,9 @@ export function createSleepLog(input: {
       : computeSleepScore({
           durationMinutes: duration_minutes,
           targetHours: settings.sleep_hours_goal,
-          remMinutes: input.rem_minutes,
-          deepMinutes: input.deep_minutes,
-          awakeMinutes: input.awake_minutes,
+          remMinutes: rem,
+          deepMinutes: deep,
+          awakeMinutes: awake,
         });
 
   const id = crypto.randomUUID();
@@ -643,10 +693,10 @@ export function createSleepLog(input: {
     input.bedtime,
     input.wake_time,
     duration_minutes,
-    input.rem_minutes ?? null,
-    input.deep_minutes ?? null,
-    input.light_minutes ?? null,
-    input.awake_minutes ?? null,
+    rem,
+    deep,
+    light,
+    awake,
     score,
     input.notes?.trim() ?? "",
     created_at
@@ -674,6 +724,22 @@ export function listHealthLogs(days = 30): DailyHealthLog[] {
 export function upsertHealthLog(
   input: Partial<Omit<DailyHealthLog, "id" | "updated_at">> & { date: string; add_water_ml?: number }
 ): DailyHealthLog {
+  if (!isValidIsoDate(input.date)) {
+    throw new Error("Valid YYYY-MM-DD calendar date is required.");
+  }
+  const weightKg = assertOptionalFiniteRange(input.weight_kg, "weight_kg", 10, 500);
+  const restingHr = assertOptionalFiniteRange(input.resting_hr, "resting_hr", 20, 240);
+  const hrvMs = assertOptionalFiniteRange(input.hrv_ms, "hrv_ms", 1, 500);
+  const spo2Pct = assertOptionalFiniteRange(input.spo2_pct, "spo2_pct", 50, 100);
+  const breathingRate = assertOptionalFiniteRange(input.breathing_rate, "breathing_rate", 4, 60);
+  const steps = assertOptionalFiniteRange(input.steps, "steps", 0, 200000);
+  const waterMl = assertOptionalFiniteRange(input.water_ml, "water_ml", 0, 20000);
+  const addWaterMl = assertOptionalFiniteRange(input.add_water_ml, "add_water_ml", -20000, 20000);
+  const calories = assertOptionalFiniteRange(input.calories, "calories", 0, 20000);
+  const proteinG = assertOptionalFiniteRange(input.protein_g, "protein_g", 0, 1000);
+  const cardioLoad = assertOptionalFiniteRange(input.cardio_load, "cardio_load", 1, 10);
+  const energyScore = assertOptionalFiniteRange(input.energy_score, "energy_score", 1, 10);
+
   const db = getDb();
   const existing = db.prepare("SELECT * FROM daily_health_logs WHERE date = ?").get(input.date) as unknown as
     | DailyHealthLog
@@ -681,27 +747,29 @@ export function upsertHealthLog(
   const now = new Date().toISOString();
 
   const nextWater =
-    typeof input.add_water_ml === "number"
-      ? Math.max(0, (existing?.water_ml ?? 0) + input.add_water_ml)
-      : input.water_ml !== undefined
-        ? input.water_ml
+    typeof addWaterMl === "number"
+      ? Math.max(0, Math.round((existing?.water_ml ?? 0) + addWaterMl))
+      : waterMl !== undefined
+        ? waterMl !== null
+          ? Math.round(waterMl)
+          : null
         : existing?.water_ml ?? null;
 
   const merged = {
     id: existing?.id ?? crypto.randomUUID(),
     date: input.date,
-    weight_kg: input.weight_kg !== undefined ? input.weight_kg : existing?.weight_kg ?? null,
-    resting_hr: input.resting_hr !== undefined ? input.resting_hr : existing?.resting_hr ?? null,
-    hrv_ms: input.hrv_ms !== undefined ? input.hrv_ms : existing?.hrv_ms ?? null,
-    spo2_pct: input.spo2_pct !== undefined ? input.spo2_pct : existing?.spo2_pct ?? null,
-    breathing_rate: input.breathing_rate !== undefined ? input.breathing_rate : existing?.breathing_rate ?? null,
-    steps: input.steps !== undefined ? input.steps : existing?.steps ?? null,
+    weight_kg: weightKg !== undefined ? weightKg : existing?.weight_kg ?? null,
+    resting_hr: restingHr !== undefined ? (restingHr !== null ? Math.round(restingHr) : null) : existing?.resting_hr ?? null,
+    hrv_ms: hrvMs !== undefined ? hrvMs : existing?.hrv_ms ?? null,
+    spo2_pct: spo2Pct !== undefined ? spo2Pct : existing?.spo2_pct ?? null,
+    breathing_rate: breathingRate !== undefined ? breathingRate : existing?.breathing_rate ?? null,
+    steps: steps !== undefined ? (steps !== null ? Math.round(steps) : null) : existing?.steps ?? null,
     water_ml: nextWater,
-    calories: input.calories !== undefined ? input.calories : existing?.calories ?? null,
-    protein_g: input.protein_g !== undefined ? input.protein_g : existing?.protein_g ?? null,
-    cardio_load: input.cardio_load !== undefined ? input.cardio_load : existing?.cardio_load ?? null,
-    energy_score: input.energy_score !== undefined ? input.energy_score : existing?.energy_score ?? null,
-    notes: input.notes !== undefined ? input.notes : existing?.notes ?? "",
+    calories: calories !== undefined ? (calories !== null ? Math.round(calories) : null) : existing?.calories ?? null,
+    protein_g: proteinG !== undefined ? (proteinG !== null ? Math.round(proteinG) : null) : existing?.protein_g ?? null,
+    cardio_load: cardioLoad !== undefined ? (cardioLoad !== null ? Math.round(cardioLoad) : null) : existing?.cardio_load ?? null,
+    energy_score: energyScore !== undefined ? (energyScore !== null ? Math.round(energyScore) : null) : existing?.energy_score ?? null,
+    notes: input.notes !== undefined ? String(input.notes) : existing?.notes ?? "",
     updated_at: now,
   };
 

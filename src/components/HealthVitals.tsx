@@ -33,6 +33,7 @@ export function HealthVitals({
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     const h = existingForDate;
@@ -71,6 +72,7 @@ export function HealthVitals({
     e.preventDefault();
     setSaving(true);
     setSavedMsg("");
+    setErrorMsg("");
     try {
       const numOrNull = (v: string) => (v.trim() ? Number(v) : null);
       const wVal = numOrNull(weight);
@@ -93,9 +95,12 @@ export function HealthVitals({
           notes,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSavedMsg("Daily health metrics saved");
         await reload(range);
+      } else {
+        setErrorMsg(data.error ?? "Failed to save daily health metrics");
       }
     } finally {
       setSaving(false);
@@ -183,6 +188,7 @@ export function HealthVitals({
           </h2>
           <div className="flex items-center gap-3">
             {savedMsg && <span className="text-xs text-emerald-400">{savedMsg}</span>}
+            {errorMsg && <span className="text-xs text-rose-400">{errorMsg}</span>}
             <input
               type="date"
               value={date}

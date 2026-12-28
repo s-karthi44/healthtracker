@@ -23,8 +23,12 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const body = await req.json();
-    const exercise = updateExercise(id, body);
+    const body = (await req.json()) as Record<string, unknown>;
+    const normalized: Record<string, unknown> = { ...body };
+    if (typeof body.is_archived === "boolean") {
+      normalized.is_archived = body.is_archived ? 1 : 0;
+    }
+    const exercise = updateExercise(id, normalized);
     if (!exercise) {
       return NextResponse.json({ error: "Exercise not found." }, { status: 404 });
     }

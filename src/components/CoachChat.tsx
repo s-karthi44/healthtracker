@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { Bot, Send, Sparkles } from "lucide-react";
 import type { CoachInsight, CoachMessage, ReadinessSummary } from "@/lib/types";
 
@@ -10,6 +10,27 @@ const QUICK_PROMPTS = [
   "Summarize my weekly training volume and PRs.",
   "How are my hydration and daily habits looking?",
 ];
+
+function renderFormattedText(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-slate-100">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
 
 export function CoachChat({
   initialMessages,
@@ -25,22 +46,28 @@ export function CoachChat({
   const [messages, setMessages] = useState<CoachMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
-  const sendMessage = async (text: string) => {
+  const sendMessage = async (text: string, clearInputOnSuccess = false) => {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     setSending(true);
-    setInput("");
+    setError("");
     try {
       const res = await fetch("/api/coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setMessages((prev) => [...prev, data.userMessage, data.assistantMessage]);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Failed to get response from Coach");
+        return;
       }
+      setMessages((prev) => [...prev, data.userMessage, data.assistantMessage]);
+      if (clearInputOnSuccess) setInput("");
+    } catch {
+      setError("Network error while contacting Coach.");
     } finally {
       setSending(false);
     }
@@ -91,13 +118,19 @@ export function CoachChat({
             key={q}
             type="button"
             disabled={sending}
-            onClick={() => sendMessage(q)}
+            onClick={() => sendMessage(q, false)}
             className="rounded-xl bg-slate-800/80 hover:bg-slate-700 px-3 py-1.5 text-xs text-slate-200 transition-colors"
           >
             {q}
           </button>
         ))}
       </div>
+
+      {error && (
+        <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 p-3 text-xs text-rose-300">
+          {error}
+        </div>
+      )}
 
       {/* Chat Thread */}
       <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4 space-y-4">
@@ -119,7 +152,7 @@ export function CoachChat({
                 <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">
                   {m.role === "user" ? "You" : `PulseLift Coach (${m.mode})`}
                 </div>
-                {m.content}
+                {renderFormattedText(m.content)}
               </div>
             ))
           )}
@@ -128,7 +161,7 @@ export function CoachChat({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            sendMessage(input);
+            sendMessage(input, true);
           }}
           className="flex gap-2 pt-2 border-t border-slate-800"
         >

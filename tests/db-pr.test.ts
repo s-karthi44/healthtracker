@@ -145,4 +145,42 @@ describe("PR computation and deletion recomputation", () => {
     const prevPull = getPreviousExerciseSets(db, pullUp.id);
     expect(prevPull[0].reps).toBe(12);
   });
+
+  it("ranks bodyweight_reps (0kgx50 > 1kgx1), distance_duration (5000m null > 4999m), and recomputes after deleting earlier PR workout", () => {
+    const db = getDb();
+    const pullUp = db.prepare("SELECT id FROM exercise_templates WHERE exercise_type = 'bodyweight_reps' LIMIT 1").get() as { id: string };
+    const run = db.prepare("SELECT id FROM exercise_templates WHERE exercise_type = 'distance_duration' LIMIT 1").get() as { id: string };
+    const squat = db.prepare("SELECT id FROM exercise_templates WHERE name = 'Barbell Back Squat'").get() as { id: string };
+
+    insertWorkout(pullUp.id, "2026-12-03T10:00:00Z", [
+      { weight_kg: 1, reps: 1 },
+      { weight_kg: 0, reps: 50 },
+    ]);
+    const pullPr = db
+      .prepare("SELECT ws.reps FROM workout_sets ws JOIN workout_exercises we ON we.id = ws.workout_exercise_id WHERE we.exercise_id = ? AND ws.is_pr = 1")
+      .get(pullUp.id) as { reps: number };
+    expect(pullPr.reps).toBe(50);
+
+    insertWorkout(run.id, "2026-12-03T11:00:00Z", [
+      { distance_meters: 4999, duration_seconds: 1500 },
+      { distance_meters: 5000, duration_seconds: null },
+    ]);
+    const runPr = db
+      .prepare("SELECT ws.distance_meters FROM workout_sets ws JOIN workout_exercises we ON we.id = ws.workout_exercise_id WHERE we.exercise_id = ? AND ws.is_pr = 1")
+      .get(run.id) as { distance_meters: number };
+    expect(runPr.distance_meters).toBe(5000);
+
+    // Earlier workout holds PR; delete earlier workout and confirm later workout gets PR
+    const wEarlier = insertWorkout(squat.id, "2026-12-01T10:00:00Z", [{ weight_kg: 140, reps: 5 }]);
+    const wLater = insertWorkout(squat.id, "2026-12-04T10:00:00Z", [{ weight_kg: 120, reps: 5 }]);
+
+    db.prepare("DELETE FROM workouts WHERE id = ?").run(wEarlier);
+    recomputeExercisePRs(db, [squat.id]);
+
+    const squatPr = db
+      .prepare("SELECT we.workout_id, ws.weight_kg FROM workout_sets ws JOIN workout_exercises we ON we.id = ws.workout_exercise_id WHERE we.exercise_id = ? AND ws.is_pr = 1")
+      .get(squat.id) as { workout_id: string; weight_kg: number };
+    expect(squatPr.workout_id).toBe(wLater);
+    expect(squatPr.weight_kg).toBe(120);
+  });
 });

@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("JSON backup export and import", () => {
-  it("rejects malformed backup payload without mutating database", () => {
+  it("rejects malformed backup payload (including array user_settings or broken FK) without mutating database", () => {
     const db = getDb();
     const beforeCount = (db.prepare("SELECT COUNT(*) as c FROM exercise_templates").get() as { c: number }).c;
 
@@ -36,8 +36,69 @@ describe("JSON backup export and import", () => {
       importJsonBackup(db, { schema_version: 999, workouts: "bad" }, { mode: "restore" })
     ).toThrow();
 
+    const badSettingsPayload = exportJsonBackup(db);
+    (badSettingsPayload as unknown as Record<string, unknown>).user_settings = [];
+    expect(() => importJsonBackup(db, badSettingsPayload, { mode: "restore" })).toThrow();
+
+    // Broken FK reference in routine_exercises must roll back entire restore atomically
+    const brokenFkPayload = exportJsonBackup(db);
+    brokenFkPayload.routine_exercises.push({
+      id: "re-broken",
+      routine_id: "non-existent-routine",
+      exercise_id: "non-existent-exercise",
+      sort_order: 0,
+      rest_seconds: 90,
+      target_sets: 3,
+      target_reps: 8,
+      target_weight_kg: null,
+      notes: "",
+    });
+    expect(() => importJsonBackup(db, brokenFkPayload, { mode: "restore" })).toThrow();
+
     const afterCount = (db.prepare("SELECT COUNT(*) as c FROM exercise_templates").get() as { c: number }).c;
     expect(afterCount).toBe(beforeCount);
+    const routinesAfter = (db.prepare("SELECT COUNT(*) as c FROM routines").get() as { c: number }).c;
+    expect(routinesAfter).toBe(3);
+  });
+
+  it("compares merge updated_at by epoch ms (so .500Z beats Z) and rejects missing updated_at", () => {
+    const db = getDb();
+    db.prepare(
+      `INSERT INTO daily_health_logs (id, date, weight_kg, notes, updated_at)
+       VALUES (?, '2026-12-22', 80, 'base', '2026-12-22T20:00:00Z')`
+    ).run(crypto.randomUUID());
+
+    const payload = exportJsonBackup(db);
+    payload.daily_health_logs = [
+      {
+        id: crypto.randomUUID(),
+        date: "2026-12-22",
+        weight_kg: 79.2,
+        resting_hr: null,
+        hrv_ms: null,
+        spo2_pct: null,
+        breathing_rate: null,
+        steps: null,
+        water_ml: null,
+        calories: null,
+        protein_g: null,
+        cardio_load: null,
+        energy_score: null,
+        notes: "frac-newer",
+        updated_at: "2026-12-22T20:00:00.500Z",
+      },
+    ];
+    importJsonBackup(db, payload, { mode: "merge", preserveSettings: true });
+    const row = db.prepare("SELECT weight_kg, notes FROM daily_health_logs WHERE date = '2026-12-22'").get() as {
+      weight_kg: number;
+      notes: string;
+    };
+    expect(row.weight_kg).toBe(79.2);
+    expect(row.notes).toBe("frac-newer");
+
+    const missingTsPayload = exportJsonBackup(db);
+    (missingTsPayload.daily_health_logs[0] as unknown as Record<string, unknown>).updated_at = "";
+    expect(() => importJsonBackup(db, missingTsPayload, { mode: "merge" })).toThrow();
   });
 
   it("supports Full Restore and Merge upsert with daily_health_logs date conflict resolution", () => {

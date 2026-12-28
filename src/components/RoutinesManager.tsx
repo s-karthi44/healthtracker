@@ -47,7 +47,8 @@ export function RoutinesManager({
     }
   };
 
-  const handleDeleteFolder = async (id: string) => {
+  const handleDeleteFolder = async (id: string, name: string) => {
+    if (!window.confirm(`Remove folder "${name}"? Routines inside will be moved to Other Routines.`)) return;
     await fetch(`/api/routines/folders?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     await reload();
   };
@@ -57,7 +58,8 @@ export function RoutinesManager({
     if (res.ok) await reload();
   };
 
-  const handleDeleteRoutine = async (id: string) => {
+  const handleDeleteRoutine = async (id: string, name: string) => {
+    if (!window.confirm(`Delete routine "${name}"?`)) return;
     const res = await fetch(`/api/routines/${id}`, { method: "DELETE" });
     if (res.ok) {
       await reload();
@@ -121,7 +123,7 @@ export function RoutinesManager({
                 {group.folder && (
                   <button
                     type="button"
-                    onClick={() => handleDeleteFolder(group.folder!.id)}
+                    onClick={() => handleDeleteFolder(group.folder!.id, group.folder!.name)}
                     className="text-xs text-slate-500 hover:text-rose-400"
                   >
                     Remove folder
@@ -184,7 +186,7 @@ export function RoutinesManager({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteRoutine(r.id)}
+                          onClick={() => handleDeleteRoutine(r.id, r.name)}
                           className="rounded-xl bg-slate-800 hover:bg-rose-500/20 p-2 text-slate-400 hover:text-rose-300"
                           title="Delete routine"
                         >

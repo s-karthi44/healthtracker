@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { CoachInsight, DailyHealthLog, ReadinessSummary, SleepLog, UserSettings, Workout } from "./types";
-import { computeReadinessScore, formatWeight, todayIsoDate } from "./units";
+import { computeReadinessScore, formatWeight, todayIsoDate, toLocalIsoDate } from "./units";
 
 export interface CoachContext {
   todayDate: string;
@@ -29,17 +29,26 @@ function isoDateDaysAgo(days: number): string {
 export function buildCoachContext(db: DatabaseSync): CoachContext {
   const todayDate = todayIsoDate();
   const cutoff14 = isoDateDaysAgo(14);
+  const cutoff16Sql = isoDateDaysAgo(16);
   const cutoff7 = isoDateDaysAgo(7);
   const cutoff3 = isoDateDaysAgo(3);
 
   const settings = db.prepare("SELECT * FROM user_settings WHERE id = 1").get() as unknown as UserSettings;
 
-  const recentWorkouts = db
+  const candidateWorkouts = db
     .prepare("SELECT * FROM workouts WHERE substr(started_at, 1, 10) >= ? ORDER BY started_at DESC")
-    .all(cutoff14) as unknown as Workout[];
+    .all(cutoff16Sql) as unknown as Workout[];
 
-  const weeklyWorkoutCount = recentWorkouts.filter((w) => w.started_at.slice(0, 10) >= cutoff7).length;
-  const recentHardWorkouts3d = recentWorkouts.filter((w) => w.started_at.slice(0, 10) >= cutoff3).length;
+  const recentWorkouts = candidateWorkouts.filter((w) => {
+    try {
+      return toLocalIsoDate(w.started_at) >= cutoff14;
+    } catch {
+      return false;
+    }
+  });
+
+  const weeklyWorkoutCount = recentWorkouts.filter((w) => toLocalIsoDate(w.started_at) >= cutoff7).length;
+  const recentHardWorkouts3d = recentWorkouts.filter((w) => toLocalIsoDate(w.started_at) >= cutoff3).length;
   const totalRecentVolumeKg = recentWorkouts.reduce((acc, w) => acc + (w.total_volume_kg || 0), 0);
 
   const recentSleeps = db
@@ -71,14 +80,27 @@ export function buildCoachContext(db: DatabaseSync): CoachContext {
 
   const prRows = db
     .prepare(
-      `SELECT DISTINCT et.name FROM workout_sets ws
+      `SELECT DISTINCT et.name, w.started_at FROM workout_sets ws
        JOIN workout_exercises we ON we.id = ws.workout_exercise_id
        JOIN workouts w ON w.id = we.workout_id
        JOIN exercise_templates et ON et.id = we.exercise_id
-       WHERE ws.is_pr = 1 AND substr(w.started_at, 1, 10) >= ?
-       LIMIT 5`
+       WHERE ws.is_pr = 1 AND substr(w.started_at, 1, 10) >= ?`
     )
-    .all(cutoff14) as Array<{ name: string }>;
+    .all(cutoff16Sql) as Array<{ name: string; started_at: string }>;
+
+  const recentPrNames = Array.from(
+    new Set(
+      prRows
+        .filter((r) => {
+          try {
+            return toLocalIsoDate(r.started_at) >= cutoff14;
+          } catch {
+            return false;
+          }
+        })
+        .map((r) => r.name)
+    )
+  ).slice(0, 5);
 
   const readiness = computeReadinessScore({
     latestSleepScore: latestSleep?.score ?? null,
@@ -106,7 +128,7 @@ export function buildCoachContext(db: DatabaseSync): CoachContext {
     avgRhr,
     avgHrv,
     avgSteps,
-    recentPrExercises: prRows.map((r) => r.name),
+    recentPrExercises: recentPrNames,
   };
 }
 
@@ -195,7 +217,7 @@ function generateLocalReply(ctx: CoachContext, prompt: string): string {
       `**Training:** ${ctx.weeklyWorkoutCount}/${ctx.settings.weekly_workout_goal} workouts in the last 7 days (${ctx.recentWorkoutCount} in 14d, total volume ${formatWeight(ctx.totalRecentVolumeKg, ctx.settings.weight_unit)}).`
     );
     if (ctx.latestWorkout) {
-      lines.push(`Latest session: *${ctx.latestWorkout.title}* (${ctx.latestWorkout.started_at.slice(0, 10)}).`);
+      lines.push(`Latest session: *${ctx.latestWorkout.title}* (${toLocalIsoDate(ctx.latestWorkout.started_at)}).`);
     }
     if (ctx.recentPrExercises.length > 0) {
       lines.push(`Recent PRs: ${ctx.recentPrExercises.join(", ")}.`);

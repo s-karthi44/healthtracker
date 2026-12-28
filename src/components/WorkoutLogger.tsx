@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -162,6 +162,8 @@ export function WorkoutLogger({
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
   const [restRunning, setRestRunning] = useState(false);
   const [autoStartRest, setAutoStartRest] = useState(true);
+  const hydratedRef = useRef(false);
+  const fetchedPrevIdsRef = useRef<Set<string>>(new Set());
 
   // Previous sets cache per exercise_id
   const [prevMap, setPrevMap] = useState<
@@ -195,30 +197,33 @@ export function WorkoutLogger({
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as WorkoutDraft;
-      if (parsed && Array.isArray(parsed.exercises) && parsed.exercises.length > 0) {
-        if (prefill) {
-          setSavedDraftPrompt(parsed);
-        } else {
-          setDraft(parsed);
+      if (raw) {
+        const parsed = JSON.parse(raw) as WorkoutDraft;
+        if (parsed && Array.isArray(parsed.exercises) && parsed.exercises.length > 0) {
+          if (prefill) {
+            setSavedDraftPrompt(parsed);
+          } else {
+            setDraft(parsed);
+          }
         }
       }
     } catch {
       // ignore corrupted draft
+    } finally {
+      hydratedRef.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist draft
+  // Persist draft (only after initial hydration and once any resume prompt is resolved)
   useEffect(() => {
-    if (finishedWorkout) return;
+    if (!hydratedRef.current || savedDraftPrompt || finishedWorkout) return;
     try {
       window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     } catch {
       // ignore storage quota
     }
-  }, [draft, finishedWorkout]);
+  }, [draft, savedDraftPrompt, finishedWorkout]);
 
   // Elapsed timer
   useEffect(() => {
@@ -244,10 +249,11 @@ export function WorkoutLogger({
     return () => window.clearInterval(id);
   }, [restRunning, restSecondsLeft]);
 
-  // Fetch previous sets for any exercise in draft
+  // Fetch previous sets once per exercise_id
   useEffect(() => {
     for (const ex of draft.exercises) {
-      if (prevMap[ex.exercise_id] !== undefined) continue;
+      if (fetchedPrevIdsRef.current.has(ex.exercise_id)) continue;
+      fetchedPrevIdsRef.current.add(ex.exercise_id);
       fetch(`/api/exercises/${ex.exercise_id}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -257,7 +263,7 @@ export function WorkoutLogger({
         })
         .catch(() => {});
     }
-  }, [draft.exercises, prevMap]);
+  }, [draft.exercises]);
 
   const filteredExercises = useMemo(() => {
     const q = search.trim().toLowerCase();

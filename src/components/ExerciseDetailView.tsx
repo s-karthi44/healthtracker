@@ -65,11 +65,13 @@ export function ExerciseDetailView({
   const router = useRouter();
   const [notes, setNotes] = useState(exercise.notes);
   const [savedMsg, setSavedMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   const saveNotes = async () => {
     setBusy(true);
     setSavedMsg("");
+    setErrorMsg("");
     try {
       const res = await fetch(`/api/exercises/${exercise.id}`, {
         method: "PATCH",
@@ -77,18 +79,28 @@ export function ExerciseDetailView({
         body: JSON.stringify({ notes }),
       });
       if (res.ok) setSavedMsg("Notes saved");
+      else {
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(data.error ?? "Failed to save notes");
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const handleArchiveOrDelete = async () => {
+    const label = exercise.is_custom === 1 && stats.history.length === 0 ? "delete" : "archive";
+    if (!window.confirm(`Are you sure you want to ${label} "${exercise.name}"?`)) return;
     setBusy(true);
+    setErrorMsg("");
     try {
       const res = await fetch(`/api/exercises/${exercise.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/exercises");
         router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(data.error ?? `Failed to ${label} exercise`);
       }
     } finally {
       setBusy(false);
@@ -199,11 +211,24 @@ export function ExerciseDetailView({
             />
             <PrCard
               label="Best Pace"
-              value={stats.prs.bestPaceSecPerKm ? `${formatDurationSeconds(stats.prs.bestPaceSecPerKm)} /km` : "—"}
+              value={
+                stats.prs.bestPaceSecPerKm
+                  ? `${formatDurationSeconds(
+                      distanceUnit === "mi"
+                        ? stats.prs.bestPaceSecPerKm * 1.609344
+                        : stats.prs.bestPaceSecPerKm
+                    )} /${distanceUnit}`
+                  : "—"
+              }
             />
           </>
         )}
       </div>
+      {errorMsg && (
+        <div className="rounded-xl bg-rose-500/15 border border-rose-500/30 p-3 text-xs text-rose-300">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Progression Chart */}
       <div className="rounded-2xl bg-[#111827] border border-slate-800 p-5 space-y-3">
