@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { createExercise, listExercises } from "@/lib/repositories";
 import type { Equipment, ExerciseType, MuscleGroup } from "@/lib/types";
 
-export async function GET(req?: Request) {
-  const searchParams = req ? new URL(req.url).searchParams : null;
+export async function GET(req: Request) {
+  const searchParams = new URL(req.url).searchParams;
   const exercises = listExercises({
-    search: searchParams?.get("search") ?? undefined,
-    muscle_group: searchParams?.get("muscle_group") ?? undefined,
-    equipment: searchParams?.get("equipment") ?? undefined,
-    includeArchived: searchParams?.get("includeArchived") === "true",
+    search: searchParams.get("search") ?? undefined,
+    muscle_group: searchParams.get("muscle_group") ?? undefined,
+    equipment: searchParams.get("equipment") ?? undefined,
+    includeArchived: searchParams.get("includeArchived") === "true",
   });
   return NextResponse.json({ exercises });
 }

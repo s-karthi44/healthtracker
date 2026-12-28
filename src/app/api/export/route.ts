@@ -3,8 +3,8 @@ import { getDb } from "@/lib/db";
 import { exportHealthCsv, exportJsonBackup, exportWorkoutsCsv } from "@/lib/backup";
 import { getSettings } from "@/lib/repositories";
 
-export async function GET(req?: Request) {
-  const format = (req ? new URL(req.url).searchParams.get("format") : null) ?? "json";
+export async function GET(req: Request) {
+  const format = new URL(req.url).searchParams.get("format") ?? "json";
   const db = getDb();
   const settings = getSettings();
 

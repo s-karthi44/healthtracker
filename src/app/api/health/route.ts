@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { listHealthLogs, upsertHealthLog } from "@/lib/repositories";
 
-export async function GET(req?: Request) {
-  const daysParam = req ? new URL(req.url).searchParams.get("days") : null;
+export async function GET(req: Request) {
+  const daysParam = new URL(req.url).searchParams.get("days");
   const days = Number(daysParam ?? 30);
   return NextResponse.json({ logs: listHealthLogs(Number.isFinite(days) && days > 0 ? days : 30) });
 }
