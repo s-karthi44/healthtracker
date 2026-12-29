@@ -27,6 +27,7 @@ import type {
   WeightUnit,
   Workout,
 } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import {
   displayDistanceToMeters,
   formatDurationSeconds,
@@ -254,7 +255,7 @@ export function WorkoutLogger({
     for (const ex of draft.exercises) {
       if (fetchedPrevIdsRef.current.has(ex.exercise_id)) continue;
       fetchedPrevIdsRef.current.add(ex.exercise_id);
-      fetch(`/api/exercises/${ex.exercise_id}`)
+      apiFetch(`/api/exercises/${ex.exercise_id}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data?.previousSets) {
@@ -306,7 +307,7 @@ export function WorkoutLogger({
   const createAndAddCustomExercise = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customName.trim()) return;
-    const res = await fetch("/api/exercises", {
+    const res = await apiFetch("/api/exercises", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -398,7 +399,7 @@ export function WorkoutLogger({
 
     setSaving(true);
     try {
-      const res = await fetch("/api/workouts", {
+      const res = await apiFetch("/api/workouts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -463,7 +464,7 @@ export function WorkoutLogger({
         </div>
         <div className="flex justify-center gap-3">
           <Link
-            href={`/workout/${finishedWorkout.id}`}
+            href={`/workout/detail?id=${finishedWorkout.id}`}
             className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-5 py-2.5 text-sm"
           >
             View Summary
@@ -622,7 +623,7 @@ export function WorkoutLogger({
           return (
             <div key={ex.key} className="rounded-2xl bg-[#111827] border border-slate-800 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <Link href={`/exercises/${ex.exercise_id}`} className="font-bold text-base text-emerald-300 hover:underline">
+                <Link href={`/exercises/detail?id=${ex.exercise_id}`} className="font-bold text-base text-emerald-300 hover:underline">
                   {ex.exercise_name}
                 </Link>
                 <div className="flex items-center gap-1.5">

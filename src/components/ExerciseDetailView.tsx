@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Archive, Save, Trash2, Trophy } from "lucide-react";
 import type { DistanceUnit, ExerciseTemplate, WeightUnit } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import {
   formatDurationSeconds,
   formatWeight,
@@ -73,7 +74,7 @@ export function ExerciseDetailView({
     setSavedMsg("");
     setErrorMsg("");
     try {
-      const res = await fetch(`/api/exercises/${exercise.id}`, {
+      const res = await apiFetch(`/api/exercises/${exercise.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notes }),
@@ -94,7 +95,7 @@ export function ExerciseDetailView({
     setBusy(true);
     setErrorMsg("");
     try {
-      const res = await fetch(`/api/exercises/${exercise.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/exercises/${exercise.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/exercises");
         router.refresh();
@@ -277,7 +278,7 @@ export function ExerciseDetailView({
             {stats.history.map((h) => (
               <div key={h.workout_id} className="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <Link href={`/workout/${h.workout_id}`} className="font-semibold text-sm text-emerald-300 hover:underline">
+                  <Link href={`/workout/detail?id=${h.workout_id}`} className="font-semibold text-sm text-emerald-300 hover:underline">
                     {h.workout_title}
                   </Link>
                   <span className="text-xs text-slate-400">{h.started_at.slice(0, 10)}</span>

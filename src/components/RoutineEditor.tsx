@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Save, Search, Trash2 } from "lucide-react";
 import type { ExerciseTemplate, Routine, RoutineFolder, WeightUnit } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import { kgToLbs, lbsToKg } from "@/lib/units";
 
 interface DraftRoutineEx {
@@ -116,7 +117,7 @@ export function RoutineEditor({
         }),
       };
 
-      const res = await fetch(routine ? `/api/routines/${routine.id}` : "/api/routines", {
+      const res = await apiFetch(routine ? `/api/routines/${routine.id}` : "/api/routines", {
         method: routine ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

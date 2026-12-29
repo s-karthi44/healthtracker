@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { HeartPulse, Save } from "lucide-react";
 import type { DailyHealthLog, WeightUnit } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import { kgToLbs, lbsToKg, todayIsoDate } from "@/lib/units";
 import { TrendLineChart } from "./SvgCharts";
 
@@ -56,7 +57,7 @@ export function HealthVitals({
   }, [existingForDate, weightUnit]);
 
   const reload = async (days: number) => {
-    const res = await fetch(`/api/health?days=${days}`, { cache: "no-store" });
+    const res = await apiFetch(`/api/health?days=${days}`, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setLogs(data.logs);
@@ -76,7 +77,7 @@ export function HealthVitals({
     try {
       const numOrNull = (v: string) => (v.trim() ? Number(v) : null);
       const wVal = numOrNull(weight);
-      const res = await fetch("/api/health", {
+      const res = await apiFetch("/api/health", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Copy, Edit3, FolderPlus, Play, Plus, Trash2 } from "lucide-react";
 import type { Routine, RoutineFolder } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 
 export function RoutinesManager({
   initialFolders,
@@ -20,7 +21,7 @@ export function RoutinesManager({
   const [creatingFolder, setCreatingFolder] = useState(false);
 
   const reload = async () => {
-    const res = await fetch("/api/routines", { cache: "no-store" });
+    const res = await apiFetch("/api/routines", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setFolders(data.folders);
@@ -33,7 +34,7 @@ export function RoutinesManager({
     if (!folderName.trim()) return;
     setCreatingFolder(true);
     try {
-      const res = await fetch("/api/routines/folders", {
+      const res = await apiFetch("/api/routines/folders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: folderName.trim() }),
@@ -49,18 +50,18 @@ export function RoutinesManager({
 
   const handleDeleteFolder = async (id: string, name: string) => {
     if (!window.confirm(`Remove folder "${name}"? Routines inside will be moved to Other Routines.`)) return;
-    await fetch(`/api/routines/folders?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await apiFetch(`/api/routines/folders?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     await reload();
   };
 
   const handleDuplicate = async (id: string) => {
-    const res = await fetch(`/api/routines/${id}`, { method: "POST" });
+    const res = await apiFetch(`/api/routines/${id}`, { method: "POST" });
     if (res.ok) await reload();
   };
 
   const handleDeleteRoutine = async (id: string, name: string) => {
     if (!window.confirm(`Delete routine "${name}"?`)) return;
-    const res = await fetch(`/api/routines/${id}`, { method: "DELETE" });
+    const res = await apiFetch(`/api/routines/${id}`, { method: "DELETE" });
     if (res.ok) {
       await reload();
       router.refresh();
@@ -170,7 +171,7 @@ export function RoutinesManager({
                           <Play className="h-3.5 w-3.5" /> Start
                         </Link>
                         <Link
-                          href={`/routines/${r.id}`}
+                          href={`/routines/edit?id=${r.id}`}
                           className="rounded-xl bg-slate-800 hover:bg-slate-700 p-2 text-slate-300"
                           title="Edit routine"
                         >

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Repeat, Trash2, Trophy } from "lucide-react";
 import type { DistanceUnit, WeightUnit, Workout } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import {
   formatDurationSeconds,
   formatWeight,
@@ -29,7 +30,7 @@ export function WorkoutDetailView({
     setDeleting(true);
     setErrorMsg("");
     try {
-      const res = await fetch(`/api/workouts/${workout.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/workouts/${workout.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/workout");
         router.refresh();
@@ -107,7 +108,7 @@ export function WorkoutDetailView({
       <div className="space-y-4">
         {(workout.exercises ?? []).map((ex) => (
           <div key={ex.id} className="rounded-2xl bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <Link href={`/exercises/${ex.exercise_id}`} className="font-bold text-base text-emerald-300 hover:underline">
+            <Link href={`/exercises/detail?id=${ex.exercise_id}`} className="font-bold text-base text-emerald-300 hover:underline">
               {ex.exercise_name}
             </Link>
             <div className="space-y-1.5">

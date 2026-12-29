@@ -75,7 +75,7 @@ export function WorkoutHub({
             {workouts.map((w) => (
               <Link
                 key={w.id}
-                href={`/workout/${w.id}`}
+                href={`/workout/detail?id=${w.id}`}
                 className="block rounded-2xl bg-[#111827] hover:bg-slate-900 border border-slate-800/90 p-4 transition-colors"
               >
                 <div className="flex items-center justify-between gap-2">

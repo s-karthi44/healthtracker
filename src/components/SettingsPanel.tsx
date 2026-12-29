@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Save, ShieldCheck, Upload } from "lucide-react";
 import type { DistanceUnit, UserSettings, WeightUnit } from "@/lib/types";
+import { apiFetch, triggerExportDownload } from "@/lib/apiClient";
 
 export function SettingsPanel({
   initialSettings,
@@ -29,7 +30,7 @@ export function SettingsPanel({
     setSaveMsg("");
     setSaveError("");
     try {
-      const res = await fetch("/api/settings", {
+      const res = await apiFetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
@@ -56,7 +57,7 @@ export function SettingsPanel({
     try {
       const text = await file.text();
       const payload = JSON.parse(text);
-      const res = await fetch("/api/import", {
+      const res = await apiFetch("/api/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -70,7 +71,7 @@ export function SettingsPanel({
         setImportError(data.error ?? "Import failed");
         return;
       }
-      const settingsRes = await fetch("/api/settings", { cache: "no-store" });
+      const settingsRes = await apiFetch("/api/settings", { cache: "no-store" });
       if (settingsRes.ok) {
         const sData = await settingsRes.json();
         if (sData.settings) setSettings(sData.settings);
@@ -211,24 +212,27 @@ export function SettingsPanel({
           <h2 className="text-base font-semibold text-white">Export Data</h2>
           <p className="text-xs text-slate-400">Download full JSON backups or CSV spreadsheets from data/health.db.</p>
           <div className="flex flex-wrap gap-2.5">
-            <a
-              href="/api/export?format=json"
+            <button
+              type="button"
+              onClick={() => triggerExportDownload("json")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3.5 py-2 text-xs"
             >
               <Download className="h-3.5 w-3.5" /> Full JSON Backup
-            </a>
-            <a
-              href="/api/export?format=workouts-csv"
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerExportDownload("workouts-csv")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 text-xs font-medium"
             >
               <Download className="h-3.5 w-3.5" /> Workouts CSV
-            </a>
-            <a
-              href="/api/export?format=health-csv"
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerExportDownload("health-csv")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 text-xs font-medium"
             >
               <Download className="h-3.5 w-3.5" /> Health &amp; Sleep CSV
-            </a>
+            </button>
           </div>
         </div>
 

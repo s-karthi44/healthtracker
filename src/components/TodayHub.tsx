@@ -14,6 +14,7 @@ import {
   Activity,
 } from "lucide-react";
 import type { DashboardSummary } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import { formatDurationSeconds, formatWeight } from "@/lib/units";
 import { ProgressRing } from "./SvgCharts";
 
@@ -27,7 +28,7 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
   const [rhrInput, setRhrInput] = useState("");
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/dashboard", { cache: "no-store" });
+    const res = await apiFetch("/api/dashboard", { cache: "no-store" });
     if (res.ok) {
       setData(await res.json());
     }
@@ -41,7 +42,7 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
     setBusy(true);
     setErrorMsg("");
     try {
-      const res = await fetch("/api/health", {
+      const res = await apiFetch("/api/health", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date: data.todayDate, add_water_ml: ml }),
@@ -70,7 +71,7 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
       if (stepsInput.trim()) payload.steps = Math.round(Number(stepsInput));
       if (rhrInput.trim()) payload.resting_hr = Math.round(Number(rhrInput));
 
-      const res = await fetch("/api/health", {
+      const res = await apiFetch("/api/health", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -311,7 +312,7 @@ export function TodayHub({ initialData }: { initialData: DashboardSummary }) {
               {data.recentWorkouts.map((w) => (
                 <Link
                   key={w.id}
-                  href={`/workout/${w.id}`}
+                  href={`/workout/detail?id=${w.id}`}
                   className="block rounded-xl bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 p-3.5 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">

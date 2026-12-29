@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { Moon, Plus, Trash2 } from "lucide-react";
 import type { SleepLog } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 import { computeSleepDurationMinutes, todayIsoDate } from "@/lib/units";
 import { SleepStageBar, TrendLineChart } from "./SvgCharts";
 
@@ -36,7 +37,7 @@ export function SleepTracker({
   }, [bedtime, wakeTime]);
 
   const reload = async () => {
-    const res = await fetch("/api/sleep?days=90", { cache: "no-store" });
+    const res = await apiFetch("/api/sleep?days=90", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setLogs(data.logs);
@@ -48,7 +49,7 @@ export function SleepTracker({
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/sleep", {
+      const res = await apiFetch("/api/sleep", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -79,7 +80,7 @@ export function SleepTracker({
   };
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/sleep?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await apiFetch(`/api/sleep?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     await reload();
   };
 

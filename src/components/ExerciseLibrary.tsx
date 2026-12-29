@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Plus, Search, Dumbbell, ChevronRight } from "lucide-react";
 import type { Equipment, ExerciseTemplate, ExerciseType, MuscleGroup } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 
 const MUSCLE_GROUPS: Array<"All" | MuscleGroup> = [
   "All",
@@ -60,7 +61,7 @@ export function ExerciseLibrary({ initialExercises }: { initialExercises: Exerci
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/exercises", {
+      const res = await apiFetch("/api/exercises", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -151,7 +152,7 @@ export function ExerciseLibrary({ initialExercises }: { initialExercises: Exerci
         {filtered.map((ex) => (
           <Link
             key={ex.id}
-            href={`/exercises/${ex.id}`}
+            href={`/exercises/detail?id=${ex.id}`}
             className="flex items-center justify-between gap-3 rounded-2xl bg-[#111827] hover:bg-slate-900 border border-slate-800/90 p-4 transition-colors"
           >
             <div className="flex items-center gap-3 min-w-0">

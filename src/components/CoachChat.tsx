@@ -3,6 +3,7 @@
 import { useState, Fragment } from "react";
 import { Bot, Send, Sparkles } from "lucide-react";
 import type { CoachInsight, CoachMessage, ReadinessSummary } from "@/lib/types";
+import { apiFetch } from "@/lib/apiClient";
 
 const QUICK_PROMPTS = [
   "How is my recovery and readiness today?",
@@ -54,7 +55,7 @@ export function CoachChat({
     setSending(true);
     setError("");
     try {
-      const res = await fetch("/api/coach", {
+      const res = await apiFetch("/api/coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed }),
