@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PulseLift — Personal Workout & Health Hub",
-  description: "Local-first personal workout logger, routine builder, sleep tracker, vitals hub, and grounded health coach.",
+  title: "Fitness OS — Habit, Macro & Workout Tracker",
+  description: "Notion-style personal Fitness OS with habit streaks, consistency heatmap, macro tracker, weekly split, PRs, sleep, vitals, and Supabase persistence.",
 };
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen antialiased bg-[#090d16] text-slate-50">
+      <body className="min-h-screen antialiased bg-[#191919] text-slate-50">
         {children}
       </body>
     </html>

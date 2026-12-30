@@ -1,10 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { TodayPageLoader } from "@/components/PageLoaders";
+import { FitnessOsDashboard } from "@/components/fitness-os/FitnessOsDashboard";
 
 export default function HomePage() {
-  return (
-    <AppShell>
-      <TodayPageLoader />
-    </AppShell>
-  );
+  return <FitnessOsDashboard />;
 }

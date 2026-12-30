@@ -150,7 +150,7 @@ describe("REST API integration", () => {
     const dupRoutine = (await dupRes.json()).routine;
     expect(dupRoutine.name).toContain("Copy");
 
-    const routinesPayload = await (await getRoutines()).json();
+    const routinesPayload = await (await getRoutines(new Request("http://localhost/api/routines"))).json();
     expect(routinesPayload.routines.length).toBeGreaterThanOrEqual(5);
 
     const fetchedRoutine = await getRoutineDetail(new Request("http://localhost"), {
@@ -194,7 +194,7 @@ describe("REST API integration", () => {
     ).json();
     expect(w1After.workout.exercises[0].sets[0].is_pr).toBe(1);
 
-    const allWorkouts = await (await getWorkouts()).json();
+    const allWorkouts = await (await getWorkouts(new Request("http://localhost/api/workouts"))).json();
     expect(allWorkouts.workouts.length).toBe(1);
 
     const today = todayIsoDate();
@@ -230,14 +230,14 @@ describe("REST API integration", () => {
     expect(healthList.logs.length).toBe(1);
 
     // Dashboard & Settings (never expose API key!)
-    const dash = await (await getDashboard()).json();
+    const dash = await (await getDashboard(new Request("http://localhost/api/dashboard"))).json();
     expect(dash.readiness.score).toBeGreaterThan(0);
     expect(dash.todayHealth.steps).toBe(9100);
 
     await updateSettings(
       jsonReq("http://localhost/api/settings", "PATCH", { weight_unit: "lbs", daily_step_goal: 10000 })
     );
-    const settingsRes = await getSettings();
+    const settingsRes = await getSettings(new Request("http://localhost/api/settings"));
     const settingsText = await settingsRes.text();
     expect(settingsText).not.toContain("super-secret-test-key");
     const settingsJson = JSON.parse(settingsText);
@@ -250,7 +250,7 @@ describe("REST API integration", () => {
       jsonReq("http://localhost/api/coach", "POST", { message: "How is my recovery?" })
     );
     expect(coachRes.status).toBe(201);
-    const coachHistory = await (await getCoach()).json();
+    const coachHistory = await (await getCoach(new Request("http://localhost/api/coach"))).json();
     expect(coachHistory.messages.length).toBe(2);
 
     // Export & Import round-trip

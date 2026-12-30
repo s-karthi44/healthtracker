@@ -2,8 +2,14 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { buildCoachContext, generateProactiveInsights } from "@/lib/coach";
 import { addCoachInteraction, listCoachMessages } from "@/lib/repositories";
+import { isPgEnabled } from "@/lib/pg";
+import { addCoachInteractionPg, getCoachPageDataPg } from "@/lib/pgPulseRepo";
+import { resolveProfileIdFromRequest } from "@/lib/profileContext";
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (isPgEnabled()) {
+    return NextResponse.json(await getCoachPageDataPg(resolveProfileIdFromRequest(req)));
+  }
   const db = getDb();
   const ctx = buildCoachContext(db);
   return NextResponse.json({
@@ -27,7 +33,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await addCoachInteraction(body.message);
+    const result = isPgEnabled()
+      ? await addCoachInteractionPg(resolveProfileIdFromRequest(req), body.message)
+      : await addCoachInteraction(body.message);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     return NextResponse.json(

@@ -3,6 +3,7 @@ node_modules/
 out/
 dist/
 data/
+.env
 .env*.local
 .superpowers/
 coverage/

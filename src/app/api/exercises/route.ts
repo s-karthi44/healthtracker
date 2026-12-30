@@ -1,43 +1,33 @@
 import { NextResponse } from "next/server";
 import { createExercise, listExercises } from "@/lib/repositories";
+import { isPgEnabled } from "@/lib/pg";
+import { createExercisePg, listExercisesPg } from "@/lib/pgPulseRepo";
+import { resolveProfileIdFromRequest } from "@/lib/profileContext";
 import type { Equipment, ExerciseType, MuscleGroup } from "@/lib/types";
 
 const ALLOWED_MUSCLES: MuscleGroup[] = [
-  "Chest",
-  "Back",
-  "Legs",
-  "Shoulders",
-  "Arms",
-  "Core",
-  "Full Body",
-  "Cardio",
+  "Chest", "Back", "Legs", "Shoulders", "Arms", "Core", "Full Body", "Cardio",
 ];
 const ALLOWED_EQUIPMENTS: Equipment[] = [
-  "Barbell",
-  "Dumbbell",
-  "Machine",
-  "Cable",
-  "Bodyweight",
-  "Kettlebell",
-  "Cardio",
-  "Other",
+  "Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight", "Kettlebell", "Cardio", "Other",
 ];
 const ALLOWED_TYPES: ExerciseType[] = [
-  "weight_reps",
-  "bodyweight_reps",
-  "duration",
-  "distance_duration",
+  "weight_reps", "bodyweight_reps", "duration", "distance_duration",
 ];
 
 export async function GET(req: Request) {
   const searchParams = new URL(req.url).searchParams;
-  const exercises = listExercises({
+  const filters = {
     search: searchParams.get("search") ?? undefined,
     muscle_group: searchParams.get("muscle_group") ?? undefined,
     equipment: searchParams.get("equipment") ?? undefined,
     includeArchived: searchParams.get("includeArchived") === "true",
-  });
-  return NextResponse.json({ exercises });
+  };
+  if (isPgEnabled()) {
+    const exercises = await listExercisesPg(resolveProfileIdFromRequest(req), filters);
+    return NextResponse.json({ exercises });
+  }
+  return NextResponse.json({ exercises: listExercises(filters) });
 }
 
 export async function POST(req: Request) {
@@ -66,14 +56,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid exercise_type." }, { status: 400 });
     }
 
-    const exercise = createExercise({
+    const input = {
       name: body.name,
       muscle_group: mg,
       equipment: eq,
       exercise_type: et,
       instructions: body.instructions,
       notes: body.notes,
-    });
+    };
+
+    const exercise = isPgEnabled()
+      ? await createExercisePg(resolveProfileIdFromRequest(req), input)
+      : createExercise(input);
     return NextResponse.json({ exercise }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

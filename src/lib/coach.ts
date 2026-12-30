@@ -189,7 +189,7 @@ export function generateProactiveInsights(ctx: CoachContext): CoachInsight[] {
   return insights.slice(0, 4);
 }
 
-function generateLocalReply(ctx: CoachContext, prompt: string): string {
+export function generateLocalReply(ctx: CoachContext, prompt: string): string {
   const q = prompt.toLowerCase();
   const lines: string[] = [];
 
@@ -242,11 +242,10 @@ function generateLocalReply(ctx: CoachContext, prompt: string): string {
   return lines.join("\n\n");
 }
 
-export async function replyAsCoach(
-  db: DatabaseSync,
+export async function replyWithContext(
+  ctx: CoachContext,
   prompt: string
 ): Promise<{ content: string; mode: "local" | "gemini" }> {
-  const ctx = buildCoachContext(db);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (apiKey) {
@@ -313,4 +312,11 @@ export async function replyAsCoach(
     content: generateLocalReply(ctx, prompt),
     mode: "local",
   };
+}
+
+export async function replyAsCoach(
+  db: DatabaseSync,
+  prompt: string
+): Promise<{ content: string; mode: "local" | "gemini" }> {
+  return replyWithContext(buildCoachContext(db), prompt);
 }
