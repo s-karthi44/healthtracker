@@ -32,7 +32,13 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
-    const body = (await req.json()) as { id?: string; name?: string; avatar_emoji?: string; accent_color?: string };
+    const body = (await req.json()) as {
+      id?: string;
+      name?: string;
+      avatar_emoji?: string;
+      accent_color?: string;
+      affirmation_quote?: string;
+    };
     if (!body.id) return NextResponse.json({ error: "Profile id is required." }, { status: 400 });
     const profile = await updateProfilePg(body.id, body);
     return NextResponse.json({ profile });

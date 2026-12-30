@@ -4,6 +4,7 @@ import {
   buildConsistencyHeatmap,
   buildMonthCalendarGrid,
   computeHabitStreaks,
+  computeMonthlySheetSummary,
 } from "@/lib/habitMath";
 
 describe("habit streak and consistency heatmap logic", () => {
@@ -90,5 +91,58 @@ describe("habit streak and consistency heatmap logic", () => {
     const dec30 = grid.find((c) => c.date === "2026-12-30");
     expect(dec30?.completed).toBe(true);
     expect(dec30?.isToday).toBe(true);
+  });
+
+  it("computes monthly-wise and weekly-wise breakdown, >100% custom goals, and Top 10 ranking", () => {
+    const habits = [
+      {
+        id: "h1",
+        profile_id: "p1",
+        name: "Walk 15m",
+        icon: "🚶",
+        color: "emerald" as const,
+        target_per_week: 7,
+        monthly_goal: 4, // completed 6 times -> 150%
+        sort_order: 0,
+        is_archived: 0,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "h2",
+        profile_id: "p1",
+        name: "Daily Coding",
+        icon: "💻",
+        color: "cyan" as const,
+        target_per_week: 7,
+        monthly_goal: null, // defaults to 30 days in June
+        sort_order: 1,
+        is_archived: 0,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+
+    const logs = {
+      h1: ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-08", "2026-06-09"],
+      h2: ["2026-06-01", "2026-06-02", "2026-06-15"],
+    };
+
+    const sheet = computeMonthlySheetSummary(habits, logs, 2026, 6);
+    expect(sheet.daysInMonth).toBe(30);
+    expect(sheet.weeks.length).toBe(5); // Week 1..5
+    expect(sheet.totalCompleted).toBe(9);
+    expect(sheet.totalGoal).toBe(34);
+    expect(sheet.over100Count).toBe(1);
+
+    // Week 1 has 4 (h1) + 2 (h2) = 6 / 14 = 42.9%
+    expect(sheet.weeks[0].completedCount).toBe(6);
+    expect(sheet.weeks[0].possibleCount).toBe(14);
+    expect(sheet.weeks[0].pct).toBe(42.9);
+
+    // Top habit #1 should be Walk 15m with 150% and longest streak 4
+    expect(sheet.topHabits[0].name).toBe("Walk 15m");
+    expect(sheet.topHabits[0].percentage).toBe(150);
+    expect(sheet.rows[0].longestStreakInMonth).toBe(4);
+    expect(sheet.dailyStats[0].completedCount).toBe(2);
+    expect(sheet.dailyStats[0].pct).toBe(100);
   });
 });

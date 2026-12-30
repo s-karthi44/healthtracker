@@ -68,14 +68,17 @@ function daysUntil(dateStr: string, todayStr: string): number {
 
 export function FitnessOsDashboard() {
   const [snapshot, setSnapshot] = useState<FitnessOsSnapshot | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [modal, setModal] = useState<ActiveModal>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const loadSnapshot = useCallback(async () => {
+  const loadSnapshot = useCallback(async (monthOverride?: string) => {
     try {
       setError(null);
-      const res = await apiFetch("/api/fitness-os", { cache: "no-store" });
+      const monthParam = monthOverride ?? selectedMonth;
+      const url = monthParam ? `/api/fitness-os?month=${encodeURIComponent(monthParam)}` : "/api/fitness-os";
+      const res = await apiFetch(url, { cache: "no-store" });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         setError(d.error ?? `Failed to load Fitness OS (${res.status})`);
@@ -108,7 +111,7 @@ export function FitnessOsDashboard() {
           <p className="text-xs text-rose-300">{error}</p>
           <button
             type="button"
-            onClick={loadSnapshot}
+            onClick={() => loadSnapshot()}
             className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold text-xs"
           >
             Retry
@@ -137,6 +140,7 @@ export function FitnessOsDashboard() {
     activeProfile,
     profiles,
     habits,
+    monthlySheet,
     heatmap30,
     heatmap90,
     macroTargets,
@@ -535,14 +539,36 @@ export function FitnessOsDashboard() {
         <main className="lg:col-span-9 space-y-5 min-w-0">
           <HabitTrackingSection
             habits={habits}
+            monthlySheet={monthlySheet}
             heatmap30={heatmap30}
             heatmap90={heatmap90}
             todayDate={todayDate}
+            affirmationQuote={activeProfile.affirmation_quote ?? "Focused, intentional, and ready for the month ahead."}
+            onChangeMonth={async (monthIso) => {
+              setSelectedMonth(monthIso);
+              await loadSnapshot(monthIso);
+            }}
             onToggleCheckin={async (habitId, date) => {
               await apiFetch("/api/habits/checkin", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ habitId, date }),
+              });
+              await loadSnapshot();
+            }}
+            onUpdateMonthlyGoal={async (habitId, monthlyGoal) => {
+              await apiFetch(`/api/habits/${habitId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ monthly_goal: monthlyGoal }),
+              });
+              await loadSnapshot();
+            }}
+            onSaveAffirmation={async (quote) => {
+              await apiFetch("/api/profiles", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: activeProfile.id, affirmation_quote: quote }),
               });
               await loadSnapshot();
             }}

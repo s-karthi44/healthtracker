@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Edit3, Flame, Grid3X3, Plus, Trash2, Trophy } from "lucide-react";
+import { Check, Edit3, Flame, Grid3X3, Plus, Table2, Trash2, Trophy } from "lucide-react";
 import { buildMonthCalendarGrid } from "@/lib/habitMath";
-import type { ConsistencyHeatmap, HabitColor, HabitWithStats } from "@/lib/fitnessOsTypes";
+import type { ConsistencyHeatmap, HabitColor, HabitWithStats, MonthlySheetSummary } from "@/lib/fitnessOsTypes";
+import { MonthlyWeeklySheetView } from "./MonthlyWeeklySheetView";
 
 const COLOR_MAP: Record<
   HabitColor,
@@ -65,26 +66,36 @@ const DOW_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export function HabitTrackingSection({
   habits,
+  monthlySheet,
   heatmap30,
   heatmap90,
   todayDate,
+  affirmationQuote,
+  onChangeMonth,
   onToggleCheckin,
+  onUpdateMonthlyGoal,
+  onSaveAffirmation,
   onOpenNewHabit,
   onEditHabit,
   onDeleteHabit,
   externalTab,
 }: {
   habits: HabitWithStats[];
+  monthlySheet: MonthlySheetSummary;
   heatmap30: ConsistencyHeatmap;
   heatmap90: ConsistencyHeatmap;
   todayDate: string;
+  affirmationQuote: string;
+  onChangeMonth: (monthIso: string) => Promise<void>;
   onToggleCheckin: (habitId: string, date: string) => Promise<void>;
+  onUpdateMonthlyGoal: (habitId: string, monthlyGoal: number) => Promise<void>;
+  onSaveAffirmation: (quote: string) => Promise<void>;
   onOpenNewHabit: () => void;
   onEditHabit: (habit: HabitWithStats) => void;
   onDeleteHabit: (habitId: string) => Promise<void>;
-  externalTab?: "habits" | "heatmap30" | "heatmap90" | "manage";
+  externalTab?: "habits" | "sheet" | "heatmap30" | "heatmap90" | "manage";
 }) {
-  const [tab, setTab] = useState<"habits" | "heatmap30" | "heatmap90" | "manage">(externalTab ?? "habits");
+  const [tab, setTab] = useState<"habits" | "sheet" | "heatmap30" | "heatmap90" | "manage">(externalTab ?? "habits");
   const activeTab = externalTab && externalTab !== tab ? tab : tab;
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -133,6 +144,17 @@ export function HabitTrackingSection({
           </button>
           <button
             type="button"
+            onClick={() => setTab("sheet")}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 ${
+              activeTab === "sheet"
+                ? "bg-white/15 text-white"
+                : "text-slate-400 hover:text-white hover:bg-white/5"
+            }`}
+          >
+            <Table2 className="h-3 w-3" /> Monthly &amp; Weekly
+          </button>
+          <button
+            type="button"
             onClick={() => setTab("heatmap30")}
             className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 ${
               activeTab === "heatmap30"
@@ -178,6 +200,17 @@ export function HabitTrackingSection({
         <div className="rounded-lg border border-dashed border-white/10 p-8 text-center text-sm text-slate-400">
           No habits yet. Click <span className="text-emerald-400 font-medium">+ New Habit</span> to create your first daily habit.
         </div>
+      ) : activeTab === "sheet" ? (
+        <MonthlyWeeklySheetView
+          sheet={monthlySheet}
+          todayDate={todayDate}
+          affirmationQuote={affirmationQuote}
+          busyKey={busyKey}
+          onChangeMonth={onChangeMonth}
+          onToggleCheckin={handleToggle}
+          onUpdateMonthlyGoal={onUpdateMonthlyGoal}
+          onSaveAffirmation={onSaveAffirmation}
+        />
       ) : activeTab === "habits" ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
           {habits.map((h) => {

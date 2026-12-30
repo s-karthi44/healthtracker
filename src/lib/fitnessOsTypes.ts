@@ -5,6 +5,7 @@ export interface Profile {
   name: string;
   avatar_emoji: string;
   accent_color: string;
+  affirmation_quote?: string;
   created_at: string;
 }
 
@@ -15,6 +16,7 @@ export interface Habit {
   icon: string;
   color: HabitColor;
   target_per_week: number;
+  monthly_goal?: number | null;
   sort_order: number;
   is_archived: number;
   created_at: string;
@@ -174,11 +176,60 @@ export interface MuscleGroupSummary {
   exerciseCount: number;
 }
 
+export interface MonthlyWeekStat {
+  weekNumber: number;
+  label: string;
+  startDay: number;
+  endDay: number;
+  completedCount: number;
+  possibleCount: number;
+  pct: number;
+}
+
+export interface MonthlyDailyStat {
+  day: number;
+  date: string;
+  dowLabel: string;
+  weekNumber: number;
+  completedCount: number;
+  totalHabits: number;
+  pct: number;
+}
+
+export interface MonthlyHabitRowSummary {
+  habitId: string;
+  name: string;
+  icon: string;
+  color: HabitColor;
+  goal: number;
+  completedCount: number;
+  percentage: number;
+  longestStreakInMonth: number;
+  days: Array<{ day: number; date: string; completed: boolean }>;
+}
+
+export interface MonthlySheetSummary {
+  year: number;
+  month: number; // 1..12
+  monthIso: string; // YYYY-MM
+  daysInMonth: number;
+  totalCompleted: number;
+  totalGoal: number;
+  overallPct: number;
+  over100Count: number;
+  weeks: MonthlyWeekStat[];
+  dailyStats: MonthlyDailyStat[];
+  rows: MonthlyHabitRowSummary[];
+  topHabits: Array<{ habitId: string; name: string; icon: string; percentage: number; completedCount: number; goal: number }>;
+}
+
 export interface FitnessOsSnapshot {
   todayDate: string;
+  selectedMonth: string; // YYYY-MM
   activeProfile: Profile;
   profiles: Profile[];
   habits: HabitWithStats[];
+  monthlySheet: MonthlySheetSummary;
   heatmap30: ConsistencyHeatmap;
   heatmap90: ConsistencyHeatmap;
   macroTargets: MacroTargets;

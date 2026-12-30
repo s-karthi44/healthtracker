@@ -71,8 +71,11 @@ async function initSchema(client: PoolClient): Promise<void> {
       name TEXT NOT NULL,
       avatar_emoji TEXT NOT NULL DEFAULT '🏋️',
       accent_color TEXT NOT NULL DEFAULT 'emerald',
+      affirmation_quote TEXT NOT NULL DEFAULT 'Focused, intentional, and ready for the month ahead.',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE profiles ADD COLUMN IF NOT EXISTS affirmation_quote TEXT NOT NULL DEFAULT 'Focused, intentional, and ready for the month ahead.';
 
     CREATE TABLE IF NOT EXISTS user_settings (
       profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
@@ -96,10 +99,13 @@ async function initSchema(client: PoolClient): Promise<void> {
       icon TEXT NOT NULL DEFAULT '✅',
       color TEXT NOT NULL DEFAULT 'emerald',
       target_per_week INTEGER NOT NULL DEFAULT 7,
+      monthly_goal INTEGER,
       sort_order INTEGER NOT NULL DEFAULT 0,
       is_archived INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    ALTER TABLE habits ADD COLUMN IF NOT EXISTS monthly_goal INTEGER;
 
     CREATE TABLE IF NOT EXISTS habit_logs (
       id TEXT PRIMARY KEY,

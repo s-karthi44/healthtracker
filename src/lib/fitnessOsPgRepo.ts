@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { ensurePgSchemaAndSeed, getPgPool, seedFitnessOsForProfile, withPgTransaction } from "./pg";
-import { addDaysIso, buildConsistencyHeatmap, computeHabitStreaks } from "./habitMath";
+import { addDaysIso, buildConsistencyHeatmap, computeHabitStreaks, computeMonthlySheetSummary } from "./habitMath";
 import { MUSCLE_GROUP_CATALOG } from "./fitnessOsSeed";
 import { isValidIsoDate, todayIsoDate } from "./units";
 import type {
@@ -78,7 +78,7 @@ export async function createProfilePg(input: {
 
 export async function updateProfilePg(
   id: string,
-  patch: { name?: string; avatar_emoji?: string; accent_color?: string }
+  patch: { name?: string; avatar_emoji?: string; accent_color?: string; affirmation_quote?: string }
 ): Promise<Profile> {
   await ensurePgSchemaAndSeed();
   const pool = getPgPool();
@@ -90,11 +90,14 @@ export async function updateProfilePg(
   if (!name) throw new Error("Profile name cannot be empty.");
 
   const res = await pool.query(
-    `UPDATE profiles SET name = $1, avatar_emoji = $2, accent_color = $3 WHERE id = $4 RETURNING *`,
+    `UPDATE profiles SET name = $1, avatar_emoji = $2, accent_color = $3, affirmation_quote = $4 WHERE id = $5 RETURNING *`,
     [
       name,
       patch.avatar_emoji?.trim() || existing.avatar_emoji,
       patch.accent_color?.trim() || existing.accent_color,
+      patch.affirmation_quote !== undefined
+        ? patch.affirmation_quote.trim() || "Focused, intentional, and ready for the month ahead."
+        : existing.affirmation_quote ?? "Focused, intentional, and ready for the month ahead.",
       id,
     ]
   );
@@ -113,13 +116,17 @@ export async function deleteProfilePg(id: string): Promise<void> {
 
 export async function createHabitPg(
   profileId: string,
-  input: { name: string; icon?: string; color?: HabitColor; target_per_week?: number }
+  input: { name: string; icon?: string; color?: HabitColor; target_per_week?: number; monthly_goal?: number | null }
 ): Promise<Habit> {
   const active = await assertProfileExists(profileId);
   const name = input.name?.trim();
   if (!name) throw new Error("Habit name is required.");
   const color: HabitColor = input.color && VALID_HABIT_COLORS.has(input.color) ? input.color : "emerald";
   const target = Math.min(7, Math.max(1, Math.round(Number(input.target_per_week ?? 7))));
+  const monthlyGoal =
+    input.monthly_goal !== undefined && input.monthly_goal !== null && Number(input.monthly_goal) > 0
+      ? Math.min(31, Math.max(1, Math.round(Number(input.monthly_goal))))
+      : null;
   const id = `habit-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
 
@@ -131,10 +138,10 @@ export async function createHabitPg(
   const sortOrder = (maxOrderRes.rows[0].m ?? -1) + 1;
 
   const res = await pool.query(
-    `INSERT INTO habits (id, profile_id, name, icon, color, target_per_week, sort_order, is_archived, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8)
+    `INSERT INTO habits (id, profile_id, name, icon, color, target_per_week, monthly_goal, sort_order, is_archived, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9)
      RETURNING *`,
-    [id, active.id, name, input.icon?.trim() || "✅", color, target, sortOrder, now]
+    [id, active.id, name, input.icon?.trim() || "✅", color, target, monthlyGoal, sortOrder, now]
   );
   return res.rows[0] as Habit;
 }
@@ -142,7 +149,7 @@ export async function createHabitPg(
 export async function updateHabitPg(
   id: string,
   profileId: string,
-  patch: { name?: string; icon?: string; color?: HabitColor; target_per_week?: number }
+  patch: { name?: string; icon?: string; color?: HabitColor; target_per_week?: number; monthly_goal?: number | null }
 ): Promise<Habit> {
   await ensurePgSchemaAndSeed();
   const pool = getPgPool();
@@ -157,11 +164,17 @@ export async function updateHabitPg(
     patch.target_per_week !== undefined
       ? Math.min(7, Math.max(1, Math.round(Number(patch.target_per_week))))
       : existing.target_per_week;
+  const monthlyGoal =
+    patch.monthly_goal !== undefined
+      ? patch.monthly_goal === null
+        ? null
+        : Math.min(31, Math.max(1, Math.round(Number(patch.monthly_goal))))
+      : existing.monthly_goal ?? null;
 
   const res = await pool.query(
-    `UPDATE habits SET name = $1, icon = $2, color = $3, target_per_week = $4
-     WHERE id = $5 AND profile_id = $6 RETURNING *`,
-    [name, patch.icon?.trim() || existing.icon, color, target, id, profileId]
+    `UPDATE habits SET name = $1, icon = $2, color = $3, target_per_week = $4, monthly_goal = $5
+     WHERE id = $6 AND profile_id = $7 RETURNING *`,
+    [name, patch.icon?.trim() || existing.icon, color, target, monthlyGoal, id, profileId]
   );
   return res.rows[0] as Habit;
 }
@@ -662,11 +675,19 @@ export async function deletePhysiqueCheckInPg(id: string, profileId: string): Pr
   await getPgPool().query("DELETE FROM physique_checkins WHERE id = $1 AND profile_id = $2", [id, profileId]);
 }
 
-export async function getFitnessOsSnapshotPg(requestedProfileId: string): Promise<FitnessOsSnapshot> {
+export async function getFitnessOsSnapshotPg(
+  requestedProfileId: string,
+  requestedMonth?: string | null
+): Promise<FitnessOsSnapshot> {
   const activeProfile = await assertProfileExists(requestedProfileId);
   const profileId = activeProfile.id;
   const pool = getPgPool();
   const today = todayIsoDate();
+  const selectedMonth =
+    requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+      ? requestedMonth
+      : today.slice(0, 7);
+  const [selYear, selMonth] = selectedMonth.split("-").map(Number);
   const cutoff90 = addDaysIso(today, -90);
   const cutoff7 = addDaysIso(today, -6);
 
@@ -733,11 +754,14 @@ export async function getFitnessOsSnapshotPg(requestedProfileId: string): Promis
     const dates = completedByHabit[h.id] ?? [];
     return {
       ...h,
-      completedDates: dates.filter((d) => d >= cutoff90 || d.startsWith(today.slice(0, 7))),
+      completedDates: dates.filter(
+        (d) => d >= cutoff90 || d.startsWith(today.slice(0, 7)) || d.startsWith(`${selectedMonth}-`)
+      ),
       stats: computeHabitStreaks(dates, today),
     };
   });
 
+  const monthlySheet = computeMonthlySheetSummary(rawHabits, completedByHabit, selYear, selMonth);
   const heatmap30 = buildConsistencyHeatmap(rawHabits, completedByHabit, 30, today);
   const heatmap90 = buildConsistencyHeatmap(rawHabits, completedByHabit, 90, today);
 
@@ -818,9 +842,11 @@ export async function getFitnessOsSnapshotPg(requestedProfileId: string): Promis
 
   return {
     todayDate: today,
+    selectedMonth,
     activeProfile,
     profiles: profilesRes.rows as Profile[],
     habits,
+    monthlySheet,
     heatmap30,
     heatmap90,
     macroTargets,

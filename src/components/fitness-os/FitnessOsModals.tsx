@@ -192,6 +192,7 @@ export function HabitModal({
   const [icon, setIcon] = useState(editing?.icon ?? "✅");
   const [color, setColor] = useState<HabitColor>(editing?.color ?? "emerald");
   const [target, setTarget] = useState(String(editing?.target_per_week ?? 7));
+  const [monthlyGoal, setMonthlyGoal] = useState(editing?.monthly_goal ? String(editing.monthly_goal) : "");
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -208,6 +209,7 @@ export function HabitModal({
           icon,
           color,
           target_per_week: Number(target) || 7,
+          monthly_goal: monthlyGoal.trim() ? Number(monthlyGoal) : null,
         }),
       });
       if (res.ok) {
@@ -248,6 +250,18 @@ export function HabitModal({
               className={inputCls}
             />
           </div>
+        </div>
+        <div>
+          <label className="text-xs text-slate-400 block mb-1">Monthly Goal (days, blank = full month)</label>
+          <input
+            type="number"
+            min={1}
+            max={31}
+            value={monthlyGoal}
+            onChange={(e) => setMonthlyGoal(e.target.value)}
+            placeholder="Optional (e.g. 20 or 30)"
+            className={inputCls}
+          />
         </div>
         <div>
           <label className="text-xs text-slate-400 block mb-1">Color Theme</label>

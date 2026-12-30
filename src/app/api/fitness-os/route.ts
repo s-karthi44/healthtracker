@@ -9,7 +9,8 @@ import { resolveProfileIdFromRequest } from "@/lib/profileContext";
 export async function GET(req: Request) {
   try {
     const profileId = resolveProfileIdFromRequest(req);
-    const snapshot = await getFitnessOsSnapshotPg(profileId);
+    const month = new URL(req.url).searchParams.get("month");
+    const snapshot = await getFitnessOsSnapshotPg(profileId, month);
     return NextResponse.json(snapshot);
   } catch (err) {
     return NextResponse.json(
